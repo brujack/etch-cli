@@ -23,6 +23,8 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
+permissions: {}
+
 jobs:
   monitor:
     name: SBOM Vulnerability Scan
@@ -31,7 +33,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
 
       - name: Resolve latest matching release tag
         id: latest
@@ -69,7 +71,7 @@ jobs:
       - name: Scan SBOM
         if: steps.latest.outputs.found == 'true' && steps.sbom.outputs.present == 'true'
         id: scan
-        uses: anchore/scan-action@v7
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2  # v7.4.0
         with:
           sbom: "${{ inputs.binary_name }}.sbom.spdx.json"
           output-format: json
