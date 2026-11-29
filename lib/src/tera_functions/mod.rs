@@ -1,11 +1,72 @@
-use tera::{Error, Function, Kwargs, State, Tera, TeraResult, Value};
+use tera::{Context, Error, ErrorKind, Function, Kwargs, State, Tera, TeraResult, Value};
+
+const WITHHELD: &str = "template error (details withheld: they may hold a value)";
+
+/// Error messages that name template identifiers and types but never hold a rendered
+/// value. Anything else is withheld: Tera 2 quotes values such as a failed `int` input
+/// in its messages, and a value may be a secret from `get_env` or a file.
+const VALUE_FREE_MESSAGES: &[&str] = &[
+    "Variable `",
+    "Field `",
+    "Missing keyword argument `",
+    "get_env: ",
+    "read_file_contents: ",
+];
+
+/// Renders a template without HTML escaping. The error holds the cause and its position
+/// but neither template source nor rendered values.
+pub fn render(tera: &Tera, template: &str, context: &Context) -> anyhow::Result<String> {
+    tera.render_str(template, context, false)
+        .map_err(|error| anyhow::anyhow!(describe(&error)))
+}
+
+fn describe(error: &Error) -> String {
+    let (report, message) = match error.kind() {
+        ErrorKind::SyntaxError(report) => (report, report.message()),
+        ErrorKind::RenderingError(report) => (report, value_free(report.message())),
+        ErrorKind::Msg(reports) => return unknown_name(reports).unwrap_or(WITHHELD).to_string(),
+        _ => return WITHHELD.to_string(),
+    };
+    let span = report.span();
+    format!(
+        "{message} at line {}, column {}",
+        span.start_line,
+        span.start_col + 1
+    )
+}
+
+/// Tera joins the full reports for unknown names into one message. Only the headline is
+/// safe to show: the rest is template source.
+fn unknown_name(reports: &str) -> Option<&str> {
+    reports
+        .lines()
+        .filter_map(|line| line.strip_prefix("error: "))
+        .find(|line| line.starts_with("Unknown ") && line.ends_with('`'))
+}
+
+fn value_free(message: &str) -> &str {
+    if VALUE_FREE_MESSAGES.iter().any(|p| message.starts_with(p)) {
+        // Tera lists every name in scope after this, the whole environment for `env`.
+        message.split(" Available ").next().unwrap_or(message)
+    } else {
+        WITHHELD
+    }
+}
+
+fn string_argument(function: &str, argument: &str, kwargs: &Kwargs) -> TeraResult<String> {
+    let value: Value = kwargs.must_get(argument)?;
+    value
+        .as_str()
+        .map(String::from)
+        .ok_or_else(|| Error::message(format!("{function}: argument '{argument}' is not a string")))
+}
 
 #[derive(Debug)]
 pub struct ReadFileContents;
 
 impl Function<TeraResult<Value>> for ReadFileContents {
     fn call(&self, kwargs: Kwargs, _: &State) -> TeraResult<Value> {
-        let path: String = kwargs.must_get("path")?;
+        let path = string_argument("read_file_contents", "path", &kwargs)?;
         let content = std::fs::read_to_string(&path).map_err(|err| {
             Error::message(format!("read_file_contents: cannot read '{path}': {err}"))
         })?;
@@ -19,7 +80,7 @@ pub struct GetEnv;
 
 impl Function<TeraResult<Value>> for GetEnv {
     fn call(&self, kwargs: Kwargs, _: &State) -> TeraResult<Value> {
-        let name: String = kwargs.must_get("name")?;
+        let name = string_argument("get_env", "name", &kwargs)?;
         if let Ok(value) = std::env::var(&name) {
             return Ok(value.into());
         }
@@ -42,7 +103,6 @@ mod test {
     use crate::test_helpers::EnvGuard;
     use serial_test::serial;
     use std::io::Write;
-    use tera::{Context, Tera};
 
     #[test]
     fn missing_path_arg_returns_error() {
@@ -109,15 +169,17 @@ SXOE"#;
         Ok(())
     }
 
-    fn render(template: &str) -> TeraResult<String> {
+    fn render(template: &str) -> anyhow::Result<String> {
         let mut tera = Tera::default();
         register_functions(&mut tera);
         let mut context = Context::new();
-        context.insert(
-            "variables",
-            &std::collections::HashMap::from([("foo", "a&<b>")]),
-        );
-        tera.render_str(template, &context, false)
+        let variables = std::collections::HashMap::from([("foo", "a&<b>"), ("secret", "hunter2")]);
+        context.insert("variables", &variables);
+        super::render(&tera, template, &context)
+    }
+
+    fn render_error(template: &str) -> String {
+        format!("{:?}", render(template).unwrap_err())
     }
 
     #[test]
@@ -164,14 +226,75 @@ SXOE"#;
     }
 
     #[test]
-    fn get_env_rejects_a_missing_or_non_string_name() {
-        assert!(render("{{ get_env() }}").is_err());
-        assert!(render("{{ get_env(name=1) }}").is_err());
+    fn functions_reject_a_missing_or_non_string_argument() {
+        for (function, argument) in [("get_env", "name"), ("read_file_contents", "path")] {
+            let missing = render_error(&format!("{{{{ {function}() }}}}"));
+            assert!(
+                missing.contains(&format!("Missing keyword argument `{argument}`")),
+                "{missing}"
+            );
+            let number = render_error(&format!("{{{{ {function}({argument}=1) }}}}"));
+            let expected = format!("{function}: argument '{argument}' is not a string");
+            assert!(number.contains(&expected), "{number}");
+        }
     }
 
     #[test]
-    fn read_file_contents_rejects_a_non_string_path() {
-        assert!(render("{{ read_file_contents(path=1) }}").is_err());
+    fn errors_hold_no_rendered_value_or_template_source() {
+        for template in [
+            "literal-text {{ variables.secret | int }}",
+            "literal-text {{ variables.secret | float }}",
+            "literal-text {{ variables.secret | pluralize }}",
+            "literal-text {{ throw(message=variables.secret) }}",
+            "literal-text {{ [variables.secret, 1] | sort }}",
+            "literal-text {{ variables.secret | round(method=variables.secret) }}",
+            "literal-text {{ nope }}",
+            "literal-text {{ variables.nope }}",
+            "literal-text {{ variables.secret[variables.secret] }}",
+            "literal-text {{ variables[variables.secret] }}",
+            "literal-text {{ 1 is containing(pat=variables.secret) }}",
+            "literal-text {{ if }}",
+        ] {
+            let error = render(template).expect_err(template);
+            let shown = format!("{error:?} {error:#}");
+            assert!(!shown.contains("hunter2"), "{template}: {shown}");
+            assert!(!shown.contains("literal-text"), "{template}: {shown}");
+        }
+    }
+
+    #[test]
+    fn a_withheld_error_still_gives_its_position() {
+        let error = render_error("line one\n{{ variables.secret | int }}");
+        assert!(error.contains("details withheld"), "{error}");
+        assert!(error.contains("at line 2, column 23"), "{error}");
+    }
+
+    #[test]
+    fn an_undefined_name_is_reported_without_the_names_in_scope() {
+        let error = render_error("{{ variables.nope }}");
+        assert!(error.contains("Field `nope` is not defined"), "{error}");
+        assert!(!error.contains("secret"), "{error}");
+        assert!(render_error("{{ my_var }}").contains("Variable `my_var` is not defined"));
+    }
+
+    #[test]
+    fn an_unknown_function_or_filter_is_named() {
+        for (template, expected) in [
+            ("literal-text {{ nope() }}", "Unknown function `nope`"),
+            ("literal-text {{ 1 | nope }}", "Unknown filter `nope`"),
+            ("literal-text {{ 1 is nope }}", "Unknown test `nope`"),
+        ] {
+            let error = render_error(template);
+            assert!(error.contains(expected), "{error}");
+            assert!(!error.contains("literal-text"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_syntax_error_is_reported_with_its_position() {
+        let error = render_error("a\n{{ 1 + }}");
+        assert!(error.contains("line 2"), "{error}");
+        assert!(!error.contains("withheld"), "{error}");
     }
 
     #[test]

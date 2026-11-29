@@ -110,7 +110,7 @@ Available context namespaces inside templates:
 | `env.*`        | `{{ env.HOME }}`                                                                             |
 | `manifest_dir` | absolute path to the manifest directory                                                      |
 
-**Common mistake:** using `{{ my_var }}` (bare) instead of `{{ variables.my_var }}`. A name that is not defined is a render error: the manifest is logged and skipped.
+**Common mistake:** using `{{ my_var }}` (bare) instead of `{{ variables.my_var }}`. A name that is not defined is a render error: in a manifest, the error is logged and the manifest is skipped; in a `file.copy` template or a `binary.url` URL, the action fails.
 
 Tera supports `{% if %}`, `{% for %}`, filters (`| default(value="x")`), and two functions: `read_file_contents(path=...)` and `get_env(name=..., default=...)`. The engine is Tera 2: index lists with `[0]` rather than `.0`, pass test arguments by name, and note that macros and the Tera 1 builtins `now`, `json_encode`, `urlencode`, `slugify` and `date` are gone. See `examples/file/files/some-file.j2` for a full reference.
 
