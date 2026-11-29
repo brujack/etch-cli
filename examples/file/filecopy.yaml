@@ -3,7 +3,7 @@ actions:
   # Source file is in the `files/` subdirectory next to this manifest.
   # All context namespaces are available: user.*, os.*, variables.*, env.*, manifest_dir.
   # IMPORTANT: manifest variables use the `variables.` prefix — {{ variables.my_var }},
-  # NOT {{ my_var }} (bare names render empty without error).
+  # NOT {{ my_var }} (a bare name is a render error).
   # See files/some-file.j2 for a full variable reference with examples.
   - action: file.copy
     from: some-file.j2

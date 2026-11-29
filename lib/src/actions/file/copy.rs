@@ -5,12 +5,11 @@ use crate::atoms::file::Chown;
 use crate::atoms::file::Decrypt;
 use crate::manifests::Manifest;
 use crate::steps::Step;
-use crate::tera_functions::register_functions;
+use crate::tera_functions::{register_functions, render};
 use crate::{actions::Action, contexts::to_tera};
 use anyhow::anyhow;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::error::Error as StdError;
 use std::path::PathBuf;
 use tera::Tera;
 
@@ -74,23 +73,11 @@ impl Action for FileCopy {
 
                     let content_as_str = std::str::from_utf8(&contents)?;
 
-                    match tera.render_str(content_as_str, &to_tera(context)) {
-                        Ok(rendered) => rendered,
-                        Err(err) => match err.source() {
-                            Some(source) => {
-                                return Err(anyhow!(
-                                    "Failed to render contents for FileCopy action: {source}"
-                                ));
-                            }
-                            None => {
-                                return Err(anyhow!(
-                                    "Failed to render contents for FileCopy action: {err}"
-                                ));
-                            }
-                        },
-                    }
-                    .as_bytes()
-                    .to_vec()
+                    render(&tera, content_as_str, &to_tera(context))
+                        .map_err(|err| {
+                            anyhow!("Failed to render contents for FileCopy action: {err}")
+                        })?
+                        .into_bytes()
                 } else {
                     contents
                 }
@@ -520,6 +507,35 @@ mod tests {
             ),
             Ok(_) => panic!("expected plan to fail on invalid template"),
         }
+    }
+
+    #[test]
+    fn plan_template_error_holds_no_rendered_value() {
+        use super::FileCopy;
+        use crate::actions::Action;
+        let tmp = tempfile::tempdir().unwrap();
+        let files_dir = tmp.path().join("files");
+        std::fs::create_dir_all(&files_dir).unwrap();
+        std::fs::write(
+            files_dir.join("bad_tmpl.txt"),
+            b"password=hunter2 {{ \"hunter2\" | int }}",
+        )
+        .unwrap();
+
+        let action = FileCopy {
+            from: "bad_tmpl.txt".to_string(),
+            to: tmp.path().join("output.txt").display().to_string(),
+            template: true,
+            ..Default::default()
+        };
+        let manifest = crate::test_helpers::make_manifest(tmp.path());
+        let contexts = crate::test_helpers::make_contexts();
+        let Err(error) = action.plan(&manifest, &contexts) else {
+            panic!("expected plan to fail on invalid template");
+        };
+        let shown = format!("{error:?}");
+        assert!(shown.contains("details withheld"), "{shown}");
+        assert!(!shown.contains("hunter2"), "{shown}");
     }
 
     #[test]

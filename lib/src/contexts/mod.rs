@@ -83,7 +83,9 @@ pub fn build_contexts(config: &Config) -> Contexts {
 pub fn to_tera(contexts: &Contexts) -> tera::Context {
     let mut context = tera::Context::new();
 
-    contexts.iter().for_each(|(m, v)| context.insert(m, v));
+    contexts
+        .iter()
+        .for_each(|(m, v)| context.insert(m.clone(), v));
     context
 }
 
@@ -113,6 +115,16 @@ mod test {
     use pretty_assertions::assert_eq;
     use rhai::Engine;
     use serial_test::serial;
+
+    #[test]
+    fn to_tera_exposes_every_context_under_its_prefix() {
+        let contexts = build_contexts(&crate::config::Config::default());
+        assert!(!contexts.is_empty());
+        let tera_context = to_tera(&contexts);
+        for prefix in contexts.keys() {
+            assert!(tera_context.contains_key(prefix), "{prefix}");
+        }
+    }
 
     #[test]
     fn it_can_convert_to_rhai() {

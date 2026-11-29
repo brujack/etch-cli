@@ -69,6 +69,12 @@ mod tests {
         Record::from_rdata(Name::from_str("example.com.").unwrap(), 60, rdata)
     }
 
+    // hickory-proto 0.26.4 deprecates `TXT::new` for `try_new`, which 0.26.3 lacks.
+    #[allow(deprecated, reason = "the replacement is missing from 0.26.3")]
+    fn txt(value: &str) -> RData {
+        RData::TXT(TXT::new(vec![value.to_string()]))
+    }
+
     #[test]
     fn resolver_config_uses_google_name_servers() {
         let config = resolver_config();
@@ -80,7 +86,7 @@ mod tests {
 
     #[test]
     fn txt_value_keeps_later_equals_signs() {
-        let answers = vec![record(RData::TXT(TXT::new(vec!["k=v=w".to_string()])))];
+        let answers = vec![record(txt("k=v=w"))];
         let mut contexts = HashMap::new();
         insert_txt_answers(&answers, &mut contexts);
         assert_eq!(contexts.get("k").map(String::as_str), Some("v=w"));
@@ -89,10 +95,7 @@ mod tests {
 
     #[test]
     fn every_txt_answer_is_inserted() {
-        let answers = vec![
-            record(RData::TXT(TXT::new(vec!["a=1".to_string()]))),
-            record(RData::TXT(TXT::new(vec!["b=2".to_string()]))),
-        ];
+        let answers = vec![record(txt("a=1")), record(txt("b=2"))];
         let mut contexts = HashMap::new();
         insert_txt_answers(&answers, &mut contexts);
         assert_eq!(contexts.get("a").map(String::as_str), Some("1"));
@@ -105,7 +108,7 @@ mod tests {
             record(RData::CNAME(CNAME(
                 Name::from_labels([b"a=b".as_slice(), b"example".as_slice()]).unwrap(),
             ))),
-            record(RData::TXT(TXT::new(vec!["k=v".to_string()]))),
+            record(txt("k=v")),
         ];
         let mut contexts = HashMap::new();
         insert_txt_answers(&answers, &mut contexts);
@@ -115,7 +118,7 @@ mod tests {
 
     #[test]
     fn txt_answers_become_key_value_pairs() {
-        let answers = vec![record(RData::TXT(TXT::new(vec!["key=value".to_string()])))];
+        let answers = vec![record(txt("key=value"))];
         let mut contexts = HashMap::new();
         insert_txt_answers(&answers, &mut contexts);
         assert_eq!(contexts.get("key").map(String::as_str), Some("value"));
@@ -133,7 +136,7 @@ mod tests {
 
     #[test]
     fn txt_without_equals_is_ignored() {
-        let answers = vec![record(RData::TXT(TXT::new(vec!["novalue".to_string()])))];
+        let answers = vec![record(txt("novalue"))];
         let mut contexts = HashMap::new();
         insert_txt_answers(&answers, &mut contexts);
         assert!(contexts.is_empty());

@@ -2,7 +2,7 @@ use super::Manifest;
 use crate::{
     contexts::{Contexts, to_tera},
     manifests::get_manifest_name,
-    tera_functions::register_functions,
+    tera_functions::{register_functions, render},
 };
 use ignore::WalkBuilder;
 use std::{collections::HashMap, ffi::OsStr, fs::canonicalize, ops::Deref, path::PathBuf};
@@ -67,10 +67,10 @@ pub fn load(
                 let mut tera = Tera::default();
                 register_functions(&mut tera);
 
-                let template = match tera.render_str(template, &to_tera(contexts)) {
+                let template = match render(&tera, template, &to_tera(contexts)) {
                     Ok(template) => template,
                     Err(err) => {
-                        let chain = format!("{:#}", anyhow::Error::from(err));
+                        let chain = format!("{:#}", err);
                         error!(message = chain.as_str());
                         span.exit();
                         return;
@@ -217,5 +217,23 @@ mod tests {
             logs_contain("os error") || logs_contain("No such file") || logs_contain("not found"),
             "error log should contain the IO error cause"
         );
+    }
+
+    #[traced_test]
+    #[test]
+    fn load_logs_no_rendered_value_on_a_tera_error() {
+        let dir = tempdir().unwrap();
+        let real_dir = dir.path().canonicalize().unwrap();
+        std::fs::write(
+            real_dir.join("bad.yaml"),
+            "# password=hunter2\nactions: {{ \"hunter2\" | int }}\n",
+        )
+        .unwrap();
+
+        let manifests = load(real_dir, &build_contexts(&Config::default())).unwrap();
+
+        assert!(manifests.is_empty());
+        assert!(logs_contain("details withheld"));
+        assert!(!logs_contain("hunter2"));
     }
 }

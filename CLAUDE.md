@@ -38,7 +38,7 @@ etch-cli/
 │       ├── manifests/        # YAML/TOML parsing, DAG dependency resolution (petgraph)
 │       ├── state/            # State manifest behind etch history
 │       ├── steps/            # Step execution with initializers and finalizers
-│       ├── tera_functions/   # Custom Tera template functions (read_file_contents)
+│       ├── tera_functions/   # Custom Tera template functions (read_file_contents, get_env)
 │       └── values/           # Context value type (string, list, map, bool, number)
 ├── jsonschemagen/ # Generates JSON schema for manifest editor autocomplete
 ├── smoke-tests/   # VM smoke test manifests (run on Proxmox VM, not in CI)
@@ -116,7 +116,7 @@ Full field reference for every action: `~/git-repos/personal/ai-config/docs/know
 
 Actions map to `lib/src/actions/<name>/`. YAML names come from `#[serde(rename = "...")]` — not Rust struct names (e.g. struct `GroupAdd` → YAML `group.add`).
 
-Template engine is [Tera](https://keats.github.io/tera/). Context variables: `user.username`, `user.home_dir`, `user.name`, `os.hostname`, `os.name`, `os.family`, `os.arch`, `os.distribution`, `manifest_dir`. **Gotcha:** bare `{{ my_var }}` silently renders empty — always namespace it (e.g. `{{ variables.my_var }}`).
+Template engine is [Tera](https://keats.github.io/tera/). Context variables: `user.username`, `user.home_dir`, `user.name`, `os.hostname`, `os.name`, `os.family`, `os.arch`, `os.distribution`, `manifest_dir`. **Gotcha:** bare `{{ my_var }}` is a render error (a manifest is dropped with only a log line, a `file.copy` template or `binary.url` URL fails its action); always namespace it (e.g. `{{ variables.my_var }}`).
 
 **Adding an action** takes six registration edits in `lib/src/actions/mod.rs` plus three test lists. The checklist and its traps are in `.claude/rules/adding-an-action.md`, which loads on its own when you read anything under `lib/src/actions/`; the `etch-cli-new-action` skill runs the full cycle around it.
 

@@ -11,18 +11,14 @@ unmaintained = "all"
 unsound = "all"
 # Advisories to ignore — triaged as not applicable to a personal CLI tool
 ignore = [
-    # rsa 0.9.10: Marvin Attack timing side-channel. No fix in 0.9.x series (open since
-    # 2023). Used only for JWT signing in octocrab GitHub API calls; not a signing oracle.
-    "RUSTSEC-2023-0071",
-    # proc-macro-error2 2.0.1: unmaintained (RUSTSEC-2026-0173). Used transitively via
-    # clap_derive. No security impact — proc macro crate only affects compile time.
-    # Will resolve when clap updates its derive machinery.
+    # proc-macro-error2 2.0.1: unmaintained (RUSTSEC-2026-0173). Reached via
+    # tealr -> mlua -> mlua_derive. No security impact — proc macro crate only affects
+    # compile time. Resolves when mlua_derive drops it.
     "RUSTSEC-2026-0173",
     # paste 1.0.15: unmaintained (RUSTSEC-2024-0436), no patched release. Reached only
     # via tealr 0.11.0, the latest release (checked 2026-11-28), which is also the only
     # tealr that moves to mlua 0.11. Unmaintained, not vulnerable: a proc macro that runs
-    # at compile time only. tealr 0.10.0 does not depend on it, so cargo-deny reports
-    # this entry unmatched until tealr 0.11 lands. Resolves when tealr drops paste.
+    # at compile time only. Resolves when tealr drops paste.
     "RUSTSEC-2024-0436",
     # smartstring 1.0.1: unmaintained (RUSTSEC-2026-0249). Reached only via rhai, which
     # is already at the latest 1.x (1.25.1, checked 2026-08-21) and still depends on it,
@@ -41,23 +37,15 @@ ignore = [
     # Resolves when i18n-config moves to toml.
     "RUSTSEC-2026-0374",
     # crypto-bigint 0.5.5: timing variability (RUSTSEC-2026-0387), fixed only in 0.7.6.
-    # Reached via octocrab -> jsonwebtoken -> p256/p384 -> elliptic-curve 0.13; the
-    # latest jsonwebtoken (11.1.0, checked 2026-10-25) still requires p256 0.13, so
-    # there is no fix to take. etch calls octocrab unauthenticated and never signs a
-    # JWT, so no secret-dependent operation runs. From age 0.12 and octocrab 0.54 the
-    # only path is age -> p256 (and hpke), for its P-256 recipient types: etch decrypts
-    # with age::scrypt passphrase identities alone, so that code never runs either
-    # (checked 2026-11-28). Resolves when jsonwebtoken, or then age, moves to p256 0.14.
+    # Reached only via age -> p256 (and hpke) -> elliptic-curve 0.13, for age's P-256
+    # recipient types: etch decrypts with age::scrypt passphrase identities alone, so
+    # that code never runs (checked 2026-11-28). Resolves when age moves to p256 0.14.
     "RUSTSEC-2026-0387",
-    # chrono 0.4.44, chrono-tz 0.9.0, chrono-tz-build 0.3.0: unmaintained, every
-    # version affected, no patched release (RUSTSEC-2026-0543/0555/0559). chrono is a
-    # direct dependency of etch-lib and etch-cli and is also required by octocrab and
-    # by tera 1.x's default `builtins` feature (chrono-tz, chrono-tz-build); tera 1.20.1
-    # is the latest 1.x (checked 2026-11-19). Unmaintained, not vulnerable. Resolves
-    # when etch moves to jiff or time and octocrab and tera drop chrono (Backlog row).
+    # chrono 0.4.45: unmaintained, every version affected, no patched release
+    # (RUSTSEC-2026-0543). A direct dependency of etch-lib and etch-cli, and required by
+    # octocrab. Unmaintained, not vulnerable. Resolves when etch moves to jiff or time
+    # and octocrab drops chrono (Backlog row).
     "RUSTSEC-2026-0543",
-    "RUSTSEC-2026-0555",
-    "RUSTSEC-2026-0559",
     # heapless 0.8.0: nine unsound advisories (RUSTSEC-2026-0574..0582), fixed in 0.9.4.
     # Reached only via gix -> gix-hash -> faster-hex 0.10.1, which declares heapless
     # under `cfg(not(feature = "alloc"))`. Cargo cannot evaluate a feature inside a
