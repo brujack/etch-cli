@@ -7,8 +7,8 @@ workflow, call `static_problems(path)` or `extract_step_run(path, step_id)` with
 that file; no environment variable selects the path.
 
 The static checks are deliberately strict string checks that fail closed: any
-occurrence of the text "CHANGELOG" (even in a comment) fails, the pinned
-git-cliff action SHA must appear exactly once, and `steps.range.outputs.base`
+occurrence of the text "CHANGELOG" (even in a comment) fails, the git-cliff action
+must appear exactly once and pinned to a 40-hex SHA (any SHA, so Renovate can bump it), and `steps.range.outputs.base`
 must be referenced. Write release.yml to satisfy them: no comment mentioning the
 old changelog, one git-cliff step using the range output, `checkout` first then
 the `validate` step, an `id: notes_check` step running
@@ -24,7 +24,11 @@ import textwrap
 import pytest
 
 WORKFLOW = ".github/workflows/release.yml"
-CLIFF_SHA = "orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5"
+CLIFF_ACTION = "orhun/git-cliff-action@"
+CLIFF_REF = re.compile(
+    r"(?m)^\s*(?:-\s+)?uses:\s*" + re.escape(CLIFF_ACTION) + r"[0-9a-f]{40}(?=\s|$)"
+)
+CLIFF_SAMPLE = CLIFF_ACTION + "a" * 40
 ALLOWED_PUSH = 'git push origin "v${VERSION}"'
 CARGO_FILES = ("app/Cargo.toml", "lib/Cargo.toml")
 GIT_STRIPPED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
@@ -109,7 +113,7 @@ def notes_check_problems(steps):
     def index_of(marker):
         return next((i for i, s in enumerate(steps) if marker in s), None)
 
-    cliff = index_of(CLIFF_SHA)
+    cliff = next((i for i, s in enumerate(steps) if CLIFF_REF.search(s)), None)
     check = index_of("id: notes_check")
     tag = index_of("name: Create and push tag")
     if check is None:
@@ -136,7 +140,7 @@ def static_problems(path):
     problems += [f"extra push: {p}" for p in push_problems(text)]
     problems += ordering_problems(release_job_steps(text))
     problems += notes_check_problems(release_job_steps(text))
-    if text.count(CLIFF_SHA) != 1:
+    if text.lower().count(CLIFF_ACTION) != 1 or not CLIFF_REF.search(text):
         problems.append("expected exactly one pinned git-cliff step")
     if "steps.range.outputs.base" not in text:
         problems.append("git-cliff args do not use the range output")
@@ -332,7 +336,7 @@ def test_static_rules_flag_version_read_before_validate(tmp_path):
 
 def _steps_with_check(order):
     blocks = {
-        "cliff": f"- uses: {CLIFF_SHA}\n",
+        "cliff": f"- uses: {CLIFF_SAMPLE}\n",
         "check": "- id: notes_check\n  run: |\n    [[ -s /tmp/release-notes.md ]]\n",
         "tag": "- name: Create and push tag\n",
         "weak": "- id: notes_check\n  run: |\n    true\n",
@@ -360,6 +364,42 @@ def test_notes_check_before_cliff_or_after_tag_is_flagged():
     late = notes_check_problems(_steps_with_check(["cliff", "tag", "check"]))
     assert "notes_check is not after the git-cliff step" in early
     assert "notes_check is not before the tag step" in late
+
+
+def _real_workflow_with_cliff_ref(tmp_path, ref, extra=""):
+    with open(WORKFLOW, encoding="utf-8") as fh:
+        text = fh.read()
+    changed, count = re.subn(re.escape(CLIFF_ACTION) + r"[0-9a-f]{40}", ref, text)
+    assert count == 1
+    return _workflow_with(tmp_path, changed + extra)
+
+
+def test_a_bumped_cliff_sha_is_accepted(tmp_path):
+    path = _real_workflow_with_cliff_ref(tmp_path, CLIFF_SAMPLE)
+    assert static_problems(path) == []
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        CLIFF_ACTION + "v4",
+        CLIFF_ACTION + "a" * 39,
+        CLIFF_ACTION + "a" * 41,
+        "other/git-cliff-action@" + "a" * 40,
+    ],
+)
+def test_an_unpinned_or_foreign_cliff_ref_is_flagged(tmp_path, ref):
+    problems = static_problems(_real_workflow_with_cliff_ref(tmp_path, ref))
+    assert "expected exactly one pinned git-cliff step" in problems
+    assert "notes_check is not after the git-cliff step" in problems
+
+
+def test_a_second_cliff_step_is_flagged(tmp_path):
+    for extra in (CLIFF_SAMPLE, CLIFF_ACTION + "v4"):
+        path = _real_workflow_with_cliff_ref(
+            tmp_path, CLIFF_SAMPLE, f"      - uses: {extra}\n"
+        )
+        assert "expected exactly one pinned git-cliff step" in static_problems(path)
 
 
 def test_notes_check_on_no_steps():
