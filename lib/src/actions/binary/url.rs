@@ -5,6 +5,7 @@ use crate::atoms::http::Download;
 use crate::contexts::{Contexts, to_tera};
 use crate::manifests::Manifest;
 use crate::steps::Step;
+use crate::tera_functions::GetEnv;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -24,11 +25,12 @@ pub struct BinaryUrl {
 impl BinaryUrl {
     fn render_url(&self, contexts: &Contexts) -> anyhow::Result<String> {
         let mut tera = Tera::default();
+        tera.register_function("get_env", GetEnv);
         let mut ctx = to_tera(contexts);
         if let Some(ref v) = self.version {
             ctx.insert("version", v);
         }
-        tera.render_str(&self.url, &ctx)
+        tera.render_str(&self.url, &ctx, false)
             .map_err(|e| anyhow::anyhow!("binary.url: failed to render URL: {e}"))
     }
 }
@@ -109,6 +111,8 @@ mod tests {
     use super::*;
     use crate::contexts::Contexts;
     use crate::manifests::Manifest;
+    use crate::test_helpers::EnvGuard;
+    use serial_test::serial;
 
     #[test]
     fn render_url_no_template() {
@@ -137,6 +141,24 @@ mod tests {
             "https://go.dev/dl/go1.22.0.linux-amd64.tar.gz",
             action.render_url(&Contexts::default()).unwrap()
         );
+    }
+
+    #[test]
+    #[serial]
+    fn render_url_reads_the_environment_but_not_files() {
+        let _guard = EnvGuard::set("ETCH_BINARY_URL_TEST", "example.com");
+        let render = |url: &str| {
+            BinaryUrl {
+                url: String::from(url),
+                ..Default::default()
+            }
+            .render_url(&Contexts::default())
+        };
+        assert_eq!(
+            "https://example.com/x",
+            render("https://{{ get_env(name=\"ETCH_BINARY_URL_TEST\") }}/x").unwrap()
+        );
+        assert!(render("{{ read_file_contents(path=\"/etc/hostname\") }}").is_err());
     }
 
     #[test]

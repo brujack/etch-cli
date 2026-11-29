@@ -74,7 +74,7 @@ impl Action for FileCopy {
 
                     let content_as_str = std::str::from_utf8(&contents)?;
 
-                    match tera.render_str(content_as_str, &to_tera(context)) {
+                    match tera.render_str(content_as_str, &to_tera(context), false) {
                         Ok(rendered) => rendered,
                         Err(err) => match err.source() {
                             Some(source) => {

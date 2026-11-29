@@ -83,7 +83,9 @@ pub fn build_contexts(config: &Config) -> Contexts {
 pub fn to_tera(contexts: &Contexts) -> tera::Context {
     let mut context = tera::Context::new();
 
-    contexts.iter().for_each(|(m, v)| context.insert(m, v));
+    contexts
+        .iter()
+        .for_each(|(m, v)| context.insert(m.clone(), v));
     context
 }
 

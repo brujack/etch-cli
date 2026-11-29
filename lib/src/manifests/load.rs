@@ -67,7 +67,7 @@ pub fn load(
                 let mut tera = Tera::default();
                 register_functions(&mut tera);
 
-                let template = match tera.render_str(template, &to_tera(contexts)) {
+                let template = match tera.render_str(template, &to_tera(contexts), false) {
                     Ok(template) => template,
                     Err(err) => {
                         let chain = format!("{:#}", anyhow::Error::from(err));
