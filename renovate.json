@@ -109,10 +109,7 @@
     "is luck rather than design: renaming this to requirements-test.txt would pull it into",
     "scope with no signal. This exclusion is the deliberate part.",
     "pinDigests is on per ADR-0006 (pin GitHub Actions to immutable SHA digests).",
-    "Measured at enablement: 15 unique action refs, 1 already SHA-pinned, 14 not --",
-    "including dtolnay/rust-toolchain@stable, a BRANCH ref that moves with no release",
-    "and no signal. Expect a one-time burst of ~14 pin PRs converging the existing refs;",
-    "pinDigests converges what is already there, it does not merely prevent new drift.",
+    "Every ref was already SHA-pinned by hand in etch-cli#173, so Renovate keeps them current.",
     "extends is config:recommended with the shared preset INLINED, not",
     "github>brujack/ai-config//renovate-presets/default.json. ai-config is private and this",
     "repo is public; Renovate resolves extends at initRepo BEFORE dependency extraction, so",
@@ -123,6 +120,6 @@
     "Keep in sync with ai-config/renovate-presets/default.json by hand.",
     "lockFileMaintenance is enabled with an explicit schedule of at any time: lock-only PRs are held, because no packageRule matches lockFileMaintenance so they never get the automerge-ok label the merge job requires, and the schedule is explicit because Renovate's default lockFileMaintenance schedule is a Monday window, not the repo schedule.",
     "schedule aligned to the canonical 'at any time' from ai-config renovate-presets/default.json on 2026-10-20: 0 Renovate PRs were ever opened under the previous 'before 5am on monday' window.",
-    "GitHub marks this repo a fork of comtrya/comtrya, and the Renovate app is installed with \"All repositories\", which ignores forks unless forkProcessing is enabled in renovate.json (Mend-hosted fork processing, 2026-11-28)."
+    "forkProcessing has no effect since GitHub detached this repo from the comtrya fork network (fork: false, checked 2026-11-29). It was added in etch-cli#173, while the repo was a fork: the Renovate app is installed with \"All repositories\", which ignores forks without it. Kept so a re-parented repo does not go silent again."
   ]
 }

@@ -7,10 +7,12 @@ by full commit SHA with the release tag in a trailing comment, installing exact
 building or downloading unverified. Rules, scanned as text (no PyYAML):
 
 * `cargo install` / `cargo binstall` outside a comment fails;
-* each `uses: taiki-e/install-action@<40 hex>  # v2.87.28` step needs a `with:` block
+* each `uses: taiki-e/install-action@<40 hex>  # vX.Y.Z` step needs a `with:` block
   holding `tool:` (comma-separated `name@X.Y.Z`) and `fallback: none`, and never
   `checksum: false`;
-* one tool is pinned to one version across every workflow.
+* one tool is pinned to one version across every workflow;
+* every step uses the same action SHA and tag, whichever release that is, so a
+  Renovate bump passes and a partial bump fails.
 
 Scan functions take the directory so a test can point them at an older tree.
 """
@@ -20,7 +22,6 @@ import os
 import re
 
 WORKFLOW_DIR = ".github/workflows"
-ACTION_TAG = "v2.87.28"
 
 ACTION = "taiki-e/install-action"
 USES_RE = re.compile(
@@ -28,6 +29,7 @@ USES_RE = re.compile(
     re.IGNORECASE,
 )
 REF_RE = re.compile(r"^@(?P<sha>[0-9a-f]{40})\s+#\s*(?P<tag>\S+)\s*$")
+TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 TOOL_RE = re.compile(r"^[a-z0-9-]+@\d+\.\d+\.\d+$")
 CARGO_RE = re.compile(r"\bcargo\b.*\b(?:install|binstall)\b")
 
@@ -114,8 +116,8 @@ def check_ref(action, tail):
     match = REF_RE.match(action[len(ACTION) :] + tail)
     if not match:
         return [f"ref is not a 40-hex SHA with a tag comment: {action}{tail}"]
-    if match.group("tag") != ACTION_TAG:
-        return [f"tag comment {match.group('tag')} is not {ACTION_TAG}"]
+    if not TAG_RE.match(match.group("tag")):
+        return [f"tag comment {match.group('tag')} is not vX.Y.Z"]
     return []
 
 
@@ -158,6 +160,27 @@ def install_steps(text):
     return steps
 
 
+def install_refs(text):
+    """Return the set of `SHA tag` pairs the well-formed install-action steps use."""
+    refs = set()
+    for line in text.splitlines():
+        match = USES_RE.match(line)
+        if match and match.group("action").startswith(ACTION + "@"):
+            ref = REF_RE.match(
+                match.group("action")[len(ACTION) :] + match.group("tail")
+            )
+            if ref:
+                refs.add(f"{ref.group('sha')} {ref.group('tag')}")
+    return refs
+
+
+def ref_conflicts(refs):
+    """Return a problem when install-action is pinned to more than one ref."""
+    if len(refs) > 1:
+        return [f"{ACTION} pinned to several refs: {sorted(refs)}"]
+    return []
+
+
 def scan_text(text, name):
     """Return (step count, problems, {tool: versions}) for one file."""
     problems = [f"{name}: {p}" for p in cargo_install_problems(text)]
@@ -188,15 +211,17 @@ def scan_workflows(workflow_dir=WORKFLOW_DIR):
     total = 0
     problems = []
     versions = {}
+    refs = set()
     for path in workflow_files(workflow_dir):
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         count, found, seen = scan_text(text, os.path.basename(path))
         total += count
         problems += found
+        refs |= install_refs(text)
         for tool, vers in seen.items():
             versions.setdefault(tool, set()).update(vers)
-    return total, problems + conflicts(versions)
+    return total, problems + conflicts(versions) + ref_conflicts(refs)
 
 
 def test_real_workflows_have_install_action_steps():
@@ -210,12 +235,13 @@ def test_every_cargo_tool_is_pinned_through_install_action():
 
 
 SHA = "1168f6810a3cb30a3514bf5756a3b7f0422c6df8"
+SAMPLE_TAG = "v2.87.28"
 GOOD = (
     "jobs:\n"
     "  t:\n"
     "    steps:\n"
     "      - name: Install tools\n"
-    f"        uses: taiki-e/install-action@{SHA}  # {ACTION_TAG}\n"
+    f"        uses: taiki-e/install-action@{SHA}  # {SAMPLE_TAG}\n"
     "        with:\n"
     "          tool: cargo-nextest@0.9.148,cargo-machete@0.9.2\n"
     "          fallback: none\n"
@@ -245,13 +271,36 @@ def test_tag_ref_is_flagged():
     assert any("40-hex" in p for p in problems_of(text))
 
 
-def test_wrong_tag_comment_is_flagged():
-    text = GOOD.replace(f"# {ACTION_TAG}", "# v2.0.0")
-    assert any("is not" in p for p in problems_of(text))
+def test_imprecise_tag_comment_is_flagged():
+    for tag in ("v2", "v2.0", "2.0.0", "v2.0.0-rc1", "stable"):
+        text = GOOD.replace(f"# {SAMPLE_TAG}", f"# {tag}")
+        assert any("is not vX.Y.Z" in p for p in problems_of(text)), tag
+
+
+def _two_workflows(tmp_path, second):
+    (tmp_path / "a.yml").write_text(GOOD)
+    (tmp_path / "b.yml").write_text(second)
+    return scan_workflows(str(tmp_path))
+
+
+def test_a_bump_of_every_step_passes(tmp_path):
+    bumped = GOOD.replace(SHA, "b" * 40).replace(SAMPLE_TAG, "v2.90.4")
+    (tmp_path / "a.yml").write_text(bumped)
+    (tmp_path / "b.yml").write_text(bumped)
+    assert scan_workflows(str(tmp_path)) == (2, [])
+
+
+def test_a_partial_bump_is_flagged(tmp_path):
+    sha_only = GOOD.replace(SHA, "b" * 40)
+    tag_only = GOOD.replace(SAMPLE_TAG, "v2.90.4")
+    for second in (sha_only, tag_only):
+        total, problems = _two_workflows(tmp_path, second)
+        assert total == 2
+        assert any("pinned to several refs" in p for p in problems)
 
 
 def test_missing_tag_comment_is_flagged():
-    text = GOOD.replace(f"  # {ACTION_TAG}", "")
+    text = GOOD.replace(f"  # {SAMPLE_TAG}", "")
     assert any("40-hex" in p for p in problems_of(text))
 
 
@@ -284,7 +333,7 @@ def test_missing_with_is_flagged():
 
 def test_with_of_the_next_step_does_not_leak():
     text = (
-        f"      - uses: taiki-e/install-action@{SHA}  # {ACTION_TAG}\n"
+        f"      - uses: taiki-e/install-action@{SHA}  # {SAMPLE_TAG}\n"
         "      - uses: other/action@v1\n"
         "        with:\n"
         "          tool: cargo-nextest@0.9.148\n"

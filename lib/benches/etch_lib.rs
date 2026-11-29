@@ -1,6 +1,7 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use etch_lib::actions::{FileAction, FileLink};
 use etch_lib::manifests::Manifest;
+use std::hint::black_box;
 
 const MANIFEST_YAML: &str = r#"
 name: dotfiles
