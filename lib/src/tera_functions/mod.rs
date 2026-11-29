@@ -294,6 +294,16 @@ SXOE"#;
     }
 
     #[test]
+    fn only_an_unknown_name_headline_is_taken_from_a_joined_report() {
+        let report = "error: ends with a tick `hunter2`\n1 | Unknown hunter2`\n\
+                      error: Unknown hunter2 then more\nerror: Unknown test `x`\n";
+        assert_eq!(unknown_name(report), Some("Unknown test `x`"));
+        assert_eq!(unknown_name("error: ends with a tick `hunter2`"), None);
+        assert_eq!(unknown_name("error: Unknown hunter2 then more"), None);
+        assert_eq!(unknown_name(""), None);
+    }
+
+    #[test]
     fn a_syntax_error_is_reported_with_its_position() {
         let error = render_error("a\n{{ 1 + }}");
         assert!(error.contains("line 2"), "{error}");
