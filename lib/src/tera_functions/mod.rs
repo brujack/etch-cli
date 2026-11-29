@@ -4,7 +4,8 @@ const WITHHELD: &str = "template error (details withheld: they may hold a value)
 
 /// Error messages that name template identifiers and types but never hold a rendered
 /// value. Anything else is withheld: Tera 2 quotes values such as a failed `int` input
-/// in its messages, and a value may be a secret from `get_env` or a file.
+/// in its messages, and a value may be a secret from `get_env` or a file. `throw` can imitate these
+/// prefixes, so a template author can still choose to show a value.
 const VALUE_FREE_MESSAGES: &[&str] = &[
     "Variable `",
     "Field `",
@@ -67,8 +68,9 @@ pub struct ReadFileContents;
 impl Function<TeraResult<Value>> for ReadFileContents {
     fn call(&self, kwargs: Kwargs, _: &State) -> TeraResult<Value> {
         let path = string_argument("read_file_contents", "path", &kwargs)?;
+        // The path is not shown: it may be a rendered value.
         let content = std::fs::read_to_string(&path).map_err(|err| {
-            Error::message(format!("read_file_contents: cannot read '{path}': {err}"))
+            Error::message(format!("read_file_contents: cannot read the file: {err}"))
         })?;
         Ok(content.trim().into())
     }
@@ -85,9 +87,8 @@ impl Function<TeraResult<Value>> for GetEnv {
             return Ok(value.into());
         }
         kwargs.get::<Value>("default")?.ok_or_else(|| {
-            Error::message(format!(
-                "get_env: environment variable '{name}' not found or not UTF-8"
-            ))
+            // The name is not shown: it may be a rendered value.
+            Error::message("get_env: environment variable not found or not UTF-8")
         })
     }
 }
@@ -218,10 +219,10 @@ SXOE"#;
 
     #[test]
     #[serial]
-    fn get_env_unset_without_a_default_names_the_variable() {
+    fn get_env_unset_without_a_default_is_an_error() {
         let _guard = EnvGuard::remove("ETCH_GET_ENV_TEST");
         let error = render("{{ get_env(name=\"ETCH_GET_ENV_TEST\") }}").unwrap_err();
-        let expected = "environment variable 'ETCH_GET_ENV_TEST' not found";
+        let expected = "get_env: environment variable not found";
         assert!(error.to_string().contains(expected), "{error}");
     }
 
@@ -253,6 +254,8 @@ SXOE"#;
             "literal-text {{ variables.secret[variables.secret] }}",
             "literal-text {{ variables[variables.secret] }}",
             "literal-text {{ 1 is containing(pat=variables.secret) }}",
+            "literal-text {{ get_env(name=variables.secret) }}",
+            "literal-text {{ read_file_contents(path=variables.secret) }}",
             "literal-text {{ if }}",
         ] {
             let error = render(template).expect_err(template);
@@ -298,9 +301,9 @@ SXOE"#;
     }
 
     #[test]
-    fn read_file_contents_error_names_the_path() {
+    fn read_file_contents_error_gives_the_cause() {
         let error = render("{{ read_file_contents(path=\"/no/such/file\") }}").unwrap_err();
-        let expected = "cannot read '/no/such/file'";
+        let expected = "read_file_contents: cannot read the file: No such file";
         assert!(error.to_string().contains(expected), "{error}");
     }
 
