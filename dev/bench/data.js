@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1793499559459,
+  "lastUpdate": 1796091922685,
   "repoUrl": "https://github.com/brujack/etch-cli",
   "entries": {
     "Benchmark": [
@@ -137,6 +137,52 @@ window.BENCHMARK_DATA = {
             "name": "file_link_resolve/nested_path",
             "value": 4567,
             "range": "± 36",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "renovate[bot]",
+            "username": "renovate[bot]",
+            "email": "29139614+renovate[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "d96133d81c9ee1f866016f18ca08fb9251e7c22b",
+          "message": "chore(deps): update rust crate rand to v0.10.4 (#189)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-29T14:32:31Z",
+          "url": "https://github.com/brujack/etch-cli/commit/d96133d81c9ee1f866016f18ca08fb9251e7c22b"
+        },
+        "date": 1796091922174,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "manifest_yaml",
+            "value": 15575,
+            "range": "± 209",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "manifest_toml",
+            "value": 1033,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "file_link_resolve/single_dotfile",
+            "value": 3795,
+            "range": "± 41",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "file_link_resolve/nested_path",
+            "value": 5846,
+            "range": "± 117",
             "unit": "ns/iter"
           }
         ]
