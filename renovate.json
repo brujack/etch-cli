@@ -19,6 +19,13 @@
     "renovate"
   ],
   "minimumReleaseAge": "14 days",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "automerge": false,
+    "labels": [
+      "renovate"
+    ]
+  },
   "packageRules": [
     {
       "matchManagers": [
@@ -42,7 +49,8 @@
       "groupName": "all non-major dependencies",
       "automerge": true,
       "automergeType": "pr",
-      "addLabels": [
+      "labels": [
+        "renovate",
         "automerge-ok"
       ]
     },
@@ -74,7 +82,8 @@
       ],
       "automerge": true,
       "automergeType": "pr",
-      "addLabels": [
+      "labels": [
+        "renovate",
         "automerge-ok"
       ]
     },
@@ -115,6 +124,7 @@
     "split is exact, the three private repos got PRs and the three public ones got none.",
     "The duplication is deliberate: a live inlined policy beats a centralised dead one.",
     "Keep in sync with ai-config/renovate-presets/default.json by hand.",
+    "osvVulnerabilityAlerts and vulnerabilityAlerts (2026-12-07, ai-config spec 2026-12-07-renovate-vulnerability-hold-design R8): vulnerability PRs skip minimumReleaseAge, so they are held for review. vulnerabilityAlerts replaces labels with the top-level set and sets automerge false; the automerging rules put automerge-ok in labels, never addLabels, because addLabels is mergeable and would survive onto a vulnerability PR. OSV opens PRs only for dependencies a manager extracts from a manifest, so a lock-only transitive (curve25519-dalek via age) still gets none. tests/test_renovate_automerge_policy.py enforces this.",
     "lockFileMaintenance is disabled (2026-12-07). Renovate cannot satisfy minimumReleaseAge for a lock-file-maintenance PR: it carries no release timestamp, so under the default minimumReleaseAgeBehaviour=timestamp-required its renovate/stability-days check stays pending forever (Renovate docs, key-concepts/minimum-release-age; renovatebot/renovate#45236). etch-cli#185, opened 2026-11-29, was still pending after 8 days. Exempting it from the 14-day age would let transitive versions land with no cooldown, so transitive dependencies move only with a direct-dependency bump, which does wait out the age.",
     "schedule aligned to the canonical 'at any time' from ai-config renovate-presets/default.json on 2026-10-20: 0 Renovate PRs were ever opened under the previous 'before 5am on monday' window.",
     "forkProcessing has no effect since GitHub detached this repo from the comtrya fork network (fork: false, checked 2026-11-29). It was added in etch-cli#173, while the repo was a fork: the Renovate app is installed with \"All repositories\", which ignores forks without it. Kept so a re-parented repo does not go silent again."
