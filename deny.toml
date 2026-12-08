@@ -75,16 +75,6 @@ ignore = [
     # was released 2026-12-01, inside the 14-day minimumReleaseAge until 2026-12-15.
     # Remove this entry when age moves to 0.13.
     "RUSTSEC-2026-0620",
-    # serde_json 1.0.154: RawValue-from-Map skips validation (RUSTSEC-2026-0649) and
-    # RawValue nesting bypasses the depth limit (RUSTSEC-2026-0650). Both go through
-    # the "$serde_json::private::RawValue" token, whose code (`mod raw`, the
-    # deserialize_raw_value paths) is compiled only with the `raw_value` feature, and
-    # nothing in the graph enables it (cargo tree -e features -i serde_json, checked
-    # 2026-12-07). The fix, 1.0.157, was released 2026-12-07 and clears the 14-day
-    # minimumReleaseAge on 2026-12-21. Remove both entries when Cargo.lock reaches
-    # serde_json >=1.0.157.
-    "RUSTSEC-2026-0649",
-    "RUSTSEC-2026-0650",
 ]
 
 [licenses]
