@@ -155,7 +155,7 @@ CASES = [
         id="10-github-actions-unlabelled",
     ),
     # Real Renovate PRs carry `renovate` and `automerge-ok` (renovate.json
-    # labels + addLabels). Single-label fixtures let a string-equality or a
+    # an automerging rule's labels). Single-label fixtures let a string-equality or a
     # position-dependent match pass while it holds every real Renovate PR.
     pytest.param(
         fx(True, "app/renovate", ["renovate", "automerge-ok"]),
