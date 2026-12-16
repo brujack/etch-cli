@@ -48,7 +48,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable
 
       - name: Install cargo-machete and cargo-nextest
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e  # v2.90.10
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2.90.12
         with:
           tool: cargo-machete@0.10.1,cargo-nextest@0.9.152
           fallback: none
@@ -69,7 +69,7 @@ jobs:
         run: make test
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e  # v2.90.10
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a  # v2.90.12
         with:
           tool: cargo-semver-checks@0.51.0
           fallback: none
@@ -127,7 +127,7 @@ jobs:
         run: cp jsonschemagen/schema.json target/release/etch-schema.json
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           tag_name: "v${{ env.VERSION }}"
           name: "v${{ env.VERSION }}"
