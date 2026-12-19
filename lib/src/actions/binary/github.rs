@@ -769,9 +769,12 @@ mod tests {
             "body": null
         });
 
-        // rustls 0.23 requires an explicit crypto provider; install ring once
-        // before any reqwest/octocrab client is built in this process.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        // rustls 0.23 requires an explicit crypto provider when both ring
+        // (octocrab's default) and aws-lc-rs (reqwest) are compiled in; install
+        // aws-lc-rs once before any reqwest/octocrab client is built in this
+        // process. ring's provider is deprecated from rustls 0.23.48 because it
+        // has no post-quantum key exchange.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         // tower::buffer (used by octocrab middleware) requires a running reactor
         // during build — initialise octocrab inside the runtime block.
