@@ -87,7 +87,6 @@ serial_test = "4"
 tracing-test = "0.2"
 tracing-subscriber = "0.3"
 wiremock = "0.6"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 
 [[bench]]
 name = "etch_lib"
