@@ -769,10 +769,6 @@ mod tests {
             "body": null
         });
 
-        // rustls 0.23 requires an explicit crypto provider; install ring once
-        // before any reqwest/octocrab client is built in this process.
-        let _ = rustls::crypto::ring::default_provider().install_default();
-
         // tower::buffer (used by octocrab middleware) requires a running reactor
         // during build — initialise octocrab inside the runtime block.
         let rt = tokio::runtime::Runtime::new().unwrap();
