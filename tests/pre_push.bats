@@ -9,7 +9,8 @@
 # push-content gate library, and logs every path it is asked for.
 
 readonly PCG_WIRING_SHA256="554c1385d10d77fac177df1a7aefdf6238e12ba009218689b7c5242fa24d4102"
-readonly PG_WIRING_SHA256="e38c2b5fa6a5de641a421a1e1e71fe10061ab6d6ccf4c7aa4749de9156794689"
+readonly PG_WIRING_SHA256="96fb4357c113f6b8680cdc9c97506e5e1ec2e0261e76ca318878302feef7a23f"
+readonly GITLEAKS_FAKE_SHA256="dc0144d2b82b948d88fdd32b2050e14a02a254d5e0a0a548361dbd4e85198c49"
 readonly NULL_SHA="0000000000000000000000000000000000000000"
 readonly FAKE_MASTER_SHA="0123456789abcdef0123456789abcdef01234567"
 
@@ -37,6 +38,9 @@ setup() {
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 1\n' "${GH_CALLS}" > "${BIN}/gh"
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nprintf "make\\n" >> "%s"\nexit 0\n' "${MAKE_CALLS}" "${ORDER_LOG}" > "${BIN}/make"
   chmod +x "${BIN}/gh" "${BIN}/make"
+  # The hook prefers dotfiles' pinned gitleaks under HOME (redirected above) to the one on
+  # PATH, so with this link in BIN no test reaches the real scanner.
+  ln -s "${REPO_ROOT}/tests/helpers/gitleaks-fake" "${BIN}/gitleaks" || return 1
 
   HOOK_COPY="$(_hook_copy)" || return 1
 
@@ -148,6 +152,7 @@ _run_hook() {
 
 @test "a new-branch push (all-zero remote sha) with an .rs change runs make test" {
   local head
+  _with_origin
   head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
   run _run_hook "refs/heads/feat/x ${head} refs/heads/feat/x ${NULL_SHA}\n"
   [ "${status}" -eq 0 ]
@@ -169,6 +174,7 @@ _run_hook() {
 # must fail closed by running the suite, not read as "nothing changed".
 @test "an unresolvable range fails closed by running make test" {
   local head
+  _with_origin
   head="$(_commit_file README.md v2 'docs: v2')"
   run _run_hook "refs/heads/feat/x ${head} refs/heads/feat/x deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n"
   [ "${status}" -eq 0 ]
@@ -190,6 +196,7 @@ _run_hook() {
 # origin/main already holds an .rs change, so a docs-only commit on top must skip.
 @test "a docs-only new branch on top of origin/main skips make test" {
   local code head
+  _with_origin
   code="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
   git -C "${REPO}" update-ref refs/remotes/origin/main "${code}"
   head="$(_commit_file README.md v2 'docs: v2')"
@@ -329,12 +336,38 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   fi
 }
 
+@test "the gitleaks fake is executable and matches the sha256 pinned to ai-config docs/templates/gitleaks-fake" {
+  local fake="${REPO_ROOT}/tests/helpers/gitleaks-fake" got
+  [ -x "${fake}" ]
+  got="$(sha256sum < "${fake}" | cut -d' ' -f1)"
+  if [ "${got}" != "${GITLEAKS_FAKE_SHA256}" ]; then
+    printf 'gitleaks-fake drifted (got %s); re-sync it byte for byte from ai-config docs/templates/gitleaks-fake\n' "${got}" >&2
+    return 1
+  fi
+}
+
+# "found: none" also fails this test on a machine whose /usr/bin holds a real gitleaks,
+# where the scan would run and the missing-binary path would go untested.
+@test "secret scan: a push with no gitleaks reachable is blocked before any fetch or make" {
+  local head
+  _with_origin
+  head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
+  rm -f "${BIN}/gitleaks"
+  run _run_hook "refs/heads/feat/x ${head} refs/heads/feat/x ${BASE_SHA}\n"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"gitleaks 8.30.1 required (found: none)"* ]]
+  [ ! -f "${FETCH_LOG}" ]
+  [ ! -f "${GATES_LOG}" ]
+  [ ! -f "${MAKE_CALLS}" ]
+}
+
 @test "gates: a feature push reaches the recorder with url, refs and master sha before make test" {
   local head
   head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
   run _run_hook "refs/heads/feat/x ${head} refs/heads/feat/x ${BASE_SHA}\n"
   [ "${status}" -eq 0 ]
   [ "$(_order)" = "gates,make" ]
+  [[ "${output}" == *"secret scan: refs/heads/feat/x: 1 commits clean"* ]]
   grep -qxF -- "url=file:///nonexistent" "${GATES_LOG}"
   grep -qxF -- "sha=${FAKE_MASTER_SHA}" "${GATES_LOG}"
   grep -qxF -- "refs=refs/heads/feat/x ${head} refs/heads/feat/x ${BASE_SHA}" "${GATES_LOG}"
@@ -369,6 +402,9 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   [[ "${output}" == *"markers not found"* ]]
 }
 
+# The secret scan (ai-config ADR-0104) blocks a push when neither the remote sha nor the
+# remote's refs say which commits are new, so tests pushing a new branch or an unknown
+# remote sha use this fixture too.
 # R17 exemption (ai-config ADR-0099 2A). These tests build the one fixture the exemption
 # accepts: an `origin` remote whose single URL equals the hook's URL argument, an
 # origin/HEAD, and tracking refs equal to the remote sha being replaced. The master-JSON

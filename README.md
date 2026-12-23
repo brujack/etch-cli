@@ -401,6 +401,10 @@ make docs-debt      # count undocumented public items (see API lints below)
 make install-hooks  # install pre-commit and pre-push hooks (run once per checkout)
 ```
 
+The pre-push hook scans the commits being pushed for secrets and blocks the push unless
+[gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 is installed. After the hook changes,
+re-run `make install-hooks`: it installs a copy.
+
 ### API-quality lints
 
 Every crate's `[lints]` table enables two Rust API Guidelines items that a compiler
