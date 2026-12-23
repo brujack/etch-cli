@@ -36,7 +36,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - name: Install cargo-machete, cargo-nextest and cargo-deny
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347  # v2.90.17
         with:
           tool: cargo-machete@0.10.1,cargo-nextest@0.9.152,cargo-deny@0.22.3
           fallback: none
@@ -106,9 +106,9 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - name: Install cargo-tarpaulin
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347  # v2.90.17
         with:
-          tool: cargo-tarpaulin@0.38.0
+          tool: cargo-tarpaulin@0.38.1
           fallback: none
       - name: Check coverage
         # Coverage gate: 81% on Linux CI (ubuntu-latest).
@@ -154,9 +154,9 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - name: Install cargo-tarpaulin
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347  # v2.90.17
         with:
-          tool: cargo-tarpaulin@0.38.0
+          tool: cargo-tarpaulin@0.38.1
           fallback: none
       - name: Coverage with network tests
         run: cargo tarpaulin --exclude-files 'jsonschemagen/*' -- --include-ignored
@@ -172,7 +172,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - name: Install cargo-deny
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347  # v2.90.17
         with:
           tool: cargo-deny@0.22.3
           fallback: none
@@ -274,7 +274,7 @@ jobs:
         run: git fetch origin main --depth=1
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6  # v2.90.16
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347  # v2.90.17
         with:
           tool: cargo-semver-checks@0.52.0
           fallback: none
