@@ -157,6 +157,13 @@ _pg_scan_version() { # <gitleaks path or empty>; prints its version, one leading
   fi
   printf '%s\n' "${found}"
 }
+_pg_scan_label() { # <remote name>; prints a plain name as it is, else "the remote": git passes the URL as the name of an unnamed remote, and a URL can hold a password
+  if [[ "${1}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    printf '%s' "${1}"
+  else
+    printf 'the remote'
+  fi
+}
 # shellcheck disable=SC2310,SC2311,SC2312 # every status here is the answer and is tested explicitly; set -e being off inside the function is intended
 _pg_scan_args() { # <remote name> <url> <local sha> <remote sha>; fills the caller's _pg_scan_range with the rev-list arguments and sets _pg_scan_trusted (the remote's refs are excluded) and _pg_scan_based (the remote sha is), or prints why no range can be trusted and returns 1
   _pg_scan_range=("${3}" --not)
@@ -174,7 +181,7 @@ _pg_scan_args() { # <remote name> <url> <local sha> <remote sha>; fills the call
   if [[ "${1}" =~ ^[A-Za-z0-9._-]+$ ]]; then
     printf 'pre-push: secret scan: cannot tell which commits %s already holds; run git fetch %s and push again; push blocked\n' "${1}" "${1}" >&2
   else
-    printf 'pre-push: secret scan: cannot tell which commits %s already holds; push through a named, fetched remote; push blocked\n' "${2}" >&2
+    printf 'pre-push: secret scan: cannot tell which commits the remote already holds; push through a named, fetched remote; push blocked\n' >&2
   fi
   return 1
 }
@@ -182,7 +189,7 @@ _pg_scan_args() { # <remote name> <url> <local sha> <remote sha>; fills the call
 _pg_scan_config() { # <temp dir> <remote name> <trusted 0|1>; sets the caller's _pg_scan_cfg to the config file and _pg_scan_cfg_default to 1 when it is the default rule set; a default config is announced once, when it is first written
   local ref="refs/remotes/${2}/HEAD" why=""
   if [[ "${3}" -ne 1 ]]; then
-    why="${2}'s URL does not match the push URL"
+    why="$(_pg_scan_label "${2}")'s URL does not match the push URL"
   elif ! _pg_scan_env git rev-parse --verify -q "${ref}^{commit}" > /dev/null 2>&1; then
     why="no ${2}/HEAD; git remote set-head ${2} --auto restores it"
   elif ! _pg_scan_env git cat-file -e "${ref}:.gitleaks.toml" 2> /dev/null; then
@@ -286,17 +293,19 @@ _pg_scan_base() { # <remote name> <local sha> <remote sha> <remote sha excluded 
   base="$(_pg_scan_env git merge-base "${2}" "refs/remotes/${1}/HEAD" 2> /dev/null)" || return 0
   printf '%s\n' "${base:0:12}"
 }
+# shellcheck disable=SC2311 # _pg_scan_label only prints, so there is no failure for set -e to catch
 _pg_scan_leaks_msg() { # <remote name> <ref> <sha12> <base12 or empty> <default rules 0|1>
-  local fix fp
+  local fix fp remote
+  remote="$(_pg_scan_label "${1}")"
   if [[ -n "${4}" ]]; then
     fix="rewrite ${2} since ${4} (for example git reset --soft ${4} and recommit)"
   else
     fix="rewrite ${2} so that no commit adds it"
   fi
   if [[ "${5}" -eq 1 ]]; then
-    fp="A false positive: the scan used default rules (see the note above); fix that first, then land a .gitleaks.toml allowlist entry on ${1}'s default branch through a PR, git fetch ${1}, rebase onto it and push again."
+    fp="A false positive: the scan used default rules (see the note above); fix that first, then land a .gitleaks.toml allowlist entry on ${remote}'s default branch through a PR, git fetch ${remote}, rebase onto it and push again."
   else
-    fp="A false positive: land a .gitleaks.toml allowlist entry on ${1}'s default branch through a PR, then git fetch ${1}, rebase onto it and push again."
+    fp="A false positive: land a .gitleaks.toml allowlist entry on ${remote}'s default branch through a PR, then git fetch ${remote}, rebase onto it and push again."
   fi
   printf 'pre-push: secret scan: leaks found in %s on %s; push blocked. A real secret: rotate it, delete it from the file, then %s; a commit on top does not clear it. %s\n' "${3}" "${2}" "${fix}" "${fp}" >&2
 }
@@ -308,6 +317,12 @@ _pg_scan_ref() { # <remote name> <url> <temp dir> <gitleaks> <ref> <local sha> <
   local sha12="${6:0:12}" count expected gitdir out st=0 base
   local -a _pg_scan_range=()
   local _pg_scan_trusted=0 _pg_scan_based=0 _pg_scan_cfg="" _pg_scan_cfg_default=0
+  # rev-list counts no commits for a tag on a blob or tree, which would read as nothing to scan.
+  # An object that is absent is left to the range check below.
+  if _pg_scan_env git cat-file -e "${6}" 2> /dev/null && ! _pg_scan_env git cat-file -e "${6}^{commit}" 2> /dev/null; then
+    printf 'pre-push: secret scan: %s does not point at a commit, so it cannot be scanned; push blocked\n' "${5}" >&2
+    return 1
+  fi
   _pg_scan_args "${1}" "${2}" "${6}" "${7}" || return 1
   count="$(_pg_scan_env git rev-list --count "${_pg_scan_range[@]}" 2> /dev/null)" || count=""
   if [[ ! "${count}" =~ ^[0-9]+$ ]]; then
@@ -329,7 +344,8 @@ _pg_scan_ref() { # <remote name> <url> <temp dir> <gitleaks> <ref> <local sha> <
     return 1
   }
   out="${3}/gitleaks.${8}.out"
-  (IFS=' ' && cd "${3}/src" && _pg_scan_env GIT_DIR="${gitdir}" "${4}" git --config "${_pg_scan_cfg}" --gitleaks-ignore-path "${3}/gitleaksignore" --redact --verbose --no-banner --no-color --exit-code 1 "--log-opts=--pretty=medium ${_PG_SCAN_STREAM[*]} ${_pg_scan_range[*]}" "${3}/src") > "${out}" 2>&1 || st=$?
+  # --platform none: gitleaks otherwise reads the remote URL for finding links and logs it, password included, when it cannot parse it.
+  (IFS=' ' && cd "${3}/src" && _pg_scan_env GIT_DIR="${gitdir}" "${4}" git --config "${_pg_scan_cfg}" --gitleaks-ignore-path "${3}/gitleaksignore" --ignore-gitleaks-allow --platform none --redact --verbose --no-banner --no-color --exit-code 1 "--log-opts=--pretty=medium ${_PG_SCAN_STREAM[*]} ${_pg_scan_range[*]}" "${3}/src") > "${out}" 2>&1 || st=$?
   case "$(_pg_scan_classify "${out}" "${expected}" "${st}")" in
     clean)
       printf 'pre-push: secret scan: %s: %s commits clean\n' "${5}" "${count}" >&2
