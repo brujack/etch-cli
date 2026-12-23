@@ -401,9 +401,10 @@ make docs-debt      # count undocumented public items (see API lints below)
 make install-hooks  # install pre-commit and pre-push hooks (run once per checkout)
 ```
 
-The pre-push hook scans the commits being pushed for secrets and blocks the push unless
-[gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 is installed. After the hook changes,
-re-run `make install-hooks`: it installs a copy.
+The pre-push hook scans the commits being pushed, and their commit and tag messages, for secrets.
+It blocks the push unless [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 is installed, and
+it blocks a merge of three or more branches, which it cannot scan. After the hook changes, re-run
+`make install-hooks`: it installs a copy.
 
 ### API-quality lints
 
