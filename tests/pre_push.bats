@@ -162,6 +162,22 @@ _run_hook() {
   [[ "${output}" != *"cannot resolve"* ]]
 }
 
+# A clone whose default branch is not main has no origin/main, so the range must fall
+# back to the root commit. The change sits in the middle commit: a fallback to anything
+# later than the root would miss it.
+@test "a new-branch push with no origin/main is judged from the root commit" {
+  local head
+  _with_origin
+  git -C "${REPO}" symbolic-ref --delete refs/remotes/origin/HEAD
+  git -C "${REPO}" update-ref -d refs/remotes/origin/main
+  _commit_file x.rs 'fn main() {}' 'feat: code'
+  head="$(_commit_file README.md v2 'docs: v2')"
+  run _run_hook "refs/heads/feat/new ${head} refs/heads/feat/new ${NULL_SHA}\n"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" != *"cannot resolve"* ]]
+  grep -qxF -- "-C ${REPO} test" "${MAKE_CALLS}"
+}
+
 @test "a deletion push (all-zero local sha) exits 0 without make or a git fatal" {
   run _run_hook "(delete) ${NULL_SHA} refs/heads/feat/x ${BASE_SHA}\n"
   [ "${status}" -eq 0 ]
