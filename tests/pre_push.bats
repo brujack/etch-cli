@@ -474,7 +474,8 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
 # accepts: an `origin` remote whose single URL equals the hook's URL argument, an
 # origin/HEAD, and tracking refs equal to the remote sha being replaced. The master-JSON
 # fetch is made to fail, so any run that loads the gates blocks with the cannot-load line.
-# The secret scan's `git ls-remote` still runs on these pushes; git-fake answers it.
+# The secret scan still runs `git ls-remote` for a push that is not deletion-only; git-fake
+# answers it.
 _with_origin() {
   git -C "${REPO}" remote add origin "${ORIGIN_URL}" || return 1
   git -C "${REPO}" update-ref refs/remotes/origin/main "${BASE_SHA}" || return 1
