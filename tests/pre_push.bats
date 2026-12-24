@@ -9,8 +9,10 @@
 # push-content gate library, and logs every path it is asked for.
 
 readonly PCG_WIRING_SHA256="554c1385d10d77fac177df1a7aefdf6238e12ba009218689b7c5242fa24d4102"
-readonly PG_WIRING_SHA256="af792af1bcfd10e3df2345eab908afed915d57448ac15677651da0f76ddf9987"
+readonly PG_WIRING_SHA256="58707a4e1495381277662a3bb06cb5a0eca6a79911c7b2d580b54d03530626bb"
 readonly GITLEAKS_FAKE_SHA256="fe09388857b4be97ccd4cd6f3cbe472cfa31ecabd2423df8a9668854d8b6c682"
+readonly GIT_FAKE_SHA256="e514889d65bbdd02f7e6ba133f07ee27bb3dd47694e92d8b440f8c5c8687ba6b"
+readonly ORIGIN_URL="https://github.com/brujack/etch-cli.git"
 readonly NULL_SHA="0000000000000000000000000000000000000000"
 readonly FAKE_MASTER_SHA="0123456789abcdef0123456789abcdef01234567"
 
@@ -41,6 +43,9 @@ setup() {
   # The hook prefers dotfiles' pinned gitleaks under HOME (redirected above) to the one on
   # PATH, so with this link in BIN no test reaches the real scanner.
   ln -s "${REPO_ROOT}/tests/helpers/gitleaks-fake" "${BIN}/gitleaks" || return 1
+  # The scan asks the remote what it holds. ORIGIN_URL is a GitHub URL, so this fake answers
+  # from the fixture's own tracking refs and no test reaches the network.
+  ln -s "${REPO_ROOT}/tests/helpers/git-fake" "${BIN}/git" || return 1
 
   HOOK_COPY="$(_hook_copy)" || return 1
 
@@ -106,13 +111,13 @@ _order() {
   paste -sd, "${ORDER_LOG}"
 }
 
-# _run_hook <stdin text> [cwd] -- runs the hook with the stubs first on PATH, in
-# the fixture repo unless a cwd is given.
+# _run_hook <stdin text> [cwd] [url] -- runs the hook with the stubs first on PATH, in
+# the fixture repo unless a cwd is given, for a push to ORIGIN_URL unless a url is given.
 _run_hook() {
   printf '%b' "${1}" | bash -c "
     export PATH='${BIN}:/usr/bin:/bin'
     cd '${2:-${REPO}}' || exit 2
-    bash -p '${HOOK_COPY}' origin file:///nonexistent
+    bash -p '${HOOK_COPY}' origin '${3:-${ORIGIN_URL}}'
   "
 }
 
@@ -362,6 +367,16 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   fi
 }
 
+@test "the git fake is executable and matches the sha256 pinned to ai-config docs/templates/git-fake" {
+  local fake="${REPO_ROOT}/tests/helpers/git-fake" got
+  [ -x "${fake}" ]
+  got="$(sha256sum < "${fake}" | cut -d' ' -f1)"
+  if [ "${got}" != "${GIT_FAKE_SHA256}" ]; then
+    printf 'git-fake drifted (got %s); re-sync it byte for byte from ai-config docs/templates/git-fake\n' "${got}" >&2
+    return 1
+  fi
+}
+
 # "found: none" also fails this test on a machine whose /usr/bin holds a real gitleaks,
 # where the scan would run and the missing-binary path would go untested.
 @test "secret scan: a push with no gitleaks reachable is blocked before any fetch or make" {
@@ -377,6 +392,26 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   [ ! -f "${MAKE_CALLS}" ]
 }
 
+# After `git remote set-url` with no fetch, refs/remotes/origin/* still describes the old
+# repository. The scan must judge new commits by what the remote holds now, so a leak the old
+# remote already had is still found. The new remote is a real local repository, so the real
+# git answers here. The token is in the commit message because gitleaks-fake reads only that.
+@test "secret scan: a leak held only by stale tracking refs is found after remote set-url" {
+  local leaked head new_url="file://${FIXTURE}/new.git"
+  _with_origin
+  git init --quiet --bare "${FIXTURE}/new.git"
+  git -C "${REPO}" push --quiet "${new_url}" "${BASE_SHA}:refs/heads/main"
+  leaked="$(_commit_file x.rs 'fn main() {}' "feat: ghp_$(printf 'a%.0s' {1..36})")"
+  git -C "${REPO}" update-ref refs/remotes/origin/main "${leaked}"
+  git -C "${REPO}" remote set-url origin "${new_url}"
+  head="$(_commit_file y.rs 'fn y() {}' 'feat: y')"
+  run _run_hook "refs/heads/feat/new ${head} refs/heads/feat/new ${NULL_SHA}\n" "" "${new_url}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"${leaked:0:12}"* ]]
+  [ ! -f "${GATES_LOG}" ]
+  [ ! -f "${MAKE_CALLS}" ]
+}
+
 @test "gates: a feature push reaches the recorder with url, refs and master sha before make test" {
   local head
   head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
@@ -384,7 +419,7 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   [ "${status}" -eq 0 ]
   [ "$(_order)" = "gates,make" ]
   [[ "${output}" == *"secret scan: refs/heads/feat/x: 1 commits clean"* ]]
-  grep -qxF -- "url=file:///nonexistent" "${GATES_LOG}"
+  grep -qxF -- "url=${ORIGIN_URL}" "${GATES_LOG}"
   grep -qxF -- "sha=${FAKE_MASTER_SHA}" "${GATES_LOG}"
   grep -qxF -- "refs=refs/heads/feat/x ${head} refs/heads/feat/x ${BASE_SHA}" "${GATES_LOG}"
 }
@@ -426,7 +461,7 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
 # origin/HEAD, and tracking refs equal to the remote sha being replaced. The master-JSON
 # fetch is made to fail, so any run that reaches GitHub blocks with the cannot-load line.
 _with_origin() {
-  git -C "${REPO}" remote add origin file:///nonexistent || return 1
+  git -C "${REPO}" remote add origin "${ORIGIN_URL}" || return 1
   git -C "${REPO}" update-ref refs/remotes/origin/main "${BASE_SHA}" || return 1
   git -C "${REPO}" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main || return 1
   git -C "${REPO}" update-ref refs/remotes/origin/feat/x "${BASE_SHA}" || return 1
