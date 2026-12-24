@@ -29,7 +29,7 @@ test-hooks:
 		if [ -n "$${CI:-}" ]; then exit 1; fi; \
 		exit 0; \
 	fi; \
-	shellcheck --severity=warning tests/pre_push.bats tests/pre_commit.bats tests/helpers/gitleaks-fake && \
+	shellcheck --severity=warning tests/pre_push.bats tests/pre_commit.bats tests/helpers/gitleaks-fake tests/helpers/git-fake && \
 	bats tests/pre_push.bats tests/pre_commit.bats < /dev/null
 
 lint:
