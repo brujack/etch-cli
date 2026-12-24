@@ -412,6 +412,20 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
   [ ! -f "${MAKE_CALLS}" ]
 }
 
+# The tracking refs would say what origin holds, but they are not evidence. A remote that
+# cannot be asked leaves a new branch with no known base, so the push must block.
+@test "secret scan: a new-branch push to a remote that cannot be asked is blocked" {
+  local head url="file://${FIXTURE}/absent.git"
+  _with_origin
+  git -C "${REPO}" remote set-url origin "${url}"
+  head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
+  run _run_hook "refs/heads/feat/new ${head} refs/heads/feat/new ${NULL_SHA}\n" "" "${url}"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot tell which commits origin already holds"* ]]
+  [ ! -f "${GATES_LOG}" ]
+  [ ! -f "${MAKE_CALLS}" ]
+}
+
 @test "gates: a feature push reaches the recorder with url, refs and master sha before make test" {
   local head
   head="$(_commit_file x.rs 'fn main() {}' 'feat: code')"
@@ -459,7 +473,8 @@ _hooks_target_without_tools() { # <CI value, or empty to unset>
 # R17 exemption (ai-config ADR-0099 2A). These tests build the one fixture the exemption
 # accepts: an `origin` remote whose single URL equals the hook's URL argument, an
 # origin/HEAD, and tracking refs equal to the remote sha being replaced. The master-JSON
-# fetch is made to fail, so any run that reaches GitHub blocks with the cannot-load line.
+# fetch is made to fail, so any run that loads the gates blocks with the cannot-load line.
+# The secret scan's `git ls-remote` still runs on these pushes; git-fake answers it.
 _with_origin() {
   git -C "${REPO}" remote add origin "${ORIGIN_URL}" || return 1
   git -C "${REPO}" update-ref refs/remotes/origin/main "${BASE_SHA}" || return 1
@@ -468,7 +483,7 @@ _with_origin() {
   git -C "${REPO}" update-ref refs/remotes/origin/feat/y "${BASE_SHA}" || return 1
 }
 
-@test "exempt: a docs-only update of an existing branch passes without any GitHub fetch" {
+@test "exempt: a docs-only update of an existing branch passes without loading the gates" {
   local head
   _with_origin
   head="$(_commit_file docs/guide.md v2 'docs: guide')"
