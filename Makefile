@@ -112,7 +112,7 @@ mutants:
 	cargo mutants --package etch-lib $(MUTANTS_FLAGS) $(if $(MUTANT_SHARD),--shard $(MUTANT_SHARD) --sharding round-robin); $(MUTANTS_TAIL)'
 
 # Only what a diff touches:
-#   git diff origin/main...HEAD > /tmp/pr.diff && make mutants-diff DIFF=/tmp/pr.diff
+#   d=$(mktemp) && git diff origin/main...HEAD > "$d" && make mutants-diff DIFF="$d"
 mutants-diff:
 	@test -r "$(DIFF)" || { echo "usage: make mutants-diff DIFF=<diff file>" >&2; exit 2; }
 	@bash -c '$(MUTANTS_SETUP); \
