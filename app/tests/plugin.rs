@@ -1,11 +1,9 @@
-use assert_cmd::Command;
 use predicates::str::contains;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
+use utils::{Etch, etch};
 
-fn etch() -> Command {
-    Command::cargo_bin("etch").unwrap()
-}
+mod utils;
 
 fn fake_plugin_path(home: &Path) -> PathBuf {
     #[cfg(target_os = "macos")]
@@ -94,7 +92,7 @@ return {{
     (manifests, markers)
 }
 
-fn etch_in(root: &Path, manifests: &Path) -> Command {
+fn etch_in(root: &Path, manifests: &Path) -> Etch {
     let mut cmd = etch();
     cmd.env("HOME", root)
         .env("XDG_DATA_HOME", root.join("data"))

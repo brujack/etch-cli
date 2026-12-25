@@ -1,13 +1,15 @@
-use assert_cmd::Command;
 use std::fs;
 use tempfile::tempdir;
+use utils::etch;
+
+mod utils;
 
 /// Spawn `etch --no-color -d . apply` from `dir`, redirecting state to `state_dir`.
 fn apply_with_state(
     dir: &std::path::Path,
     state_dir: &std::path::Path,
 ) -> assert_cmd::assert::Assert {
-    Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    etch()
         .current_dir(dir)
         .env("ETCH_STATE_DIR", state_dir)
         .args(["--no-color", "-d", ".", "apply"])
@@ -20,7 +22,7 @@ fn apply_with_state_env(
     state_dir: &std::path::Path,
     envs: &[(&str, &str)],
 ) -> assert_cmd::assert::Assert {
-    Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    etch()
         .current_dir(dir)
         .env("ETCH_STATE_DIR", state_dir)
         .envs(envs.iter().copied())
@@ -30,7 +32,7 @@ fn apply_with_state_env(
 
 /// Spawn `etch --no-color -d . apply` from `dir`.
 fn apply(dir: &std::path::Path) -> assert_cmd::assert::Assert {
-    Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    etch()
         .current_dir(dir)
         .args(["--no-color", "-d", ".", "apply"])
         .assert()
@@ -756,7 +758,7 @@ fn etch_history_stdout_contains_destination_path() {
     apply_with_state(dir.path(), state_dir.path()).success();
 
     // Use --json to get untruncated key (table output truncates path to 30 chars)
-    let output = Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    let output = etch()
         .current_dir(dir.path())
         .env("ETCH_STATE_DIR", state_dir.path())
         .args(["--no-color", "history", "--json"])
@@ -788,7 +790,7 @@ fn etch_history_json_first_line_has_file_copy_action() {
     .unwrap();
     apply_with_state(dir.path(), state_dir.path()).success();
 
-    let output = Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    let output = etch()
         .current_dir(dir.path())
         .env("ETCH_STATE_DIR", state_dir.path())
         .args(["--no-color", "history", "--json"])
@@ -826,7 +828,7 @@ fn apply_label_runs_only_manifests_carrying_the_label() {
     )
     .unwrap();
 
-    Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    etch()
         .current_dir(dir.path())
         .env("ETCH_STATE_DIR", state.path())
         .args(["--no-color", "-d", ".", "apply", "--label", "keep"])

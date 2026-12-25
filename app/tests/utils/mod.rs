@@ -1,13 +1,47 @@
 #![allow(dead_code)]
 use assert_cmd::{Command, assert::Assert};
 use std::io::Result;
+use std::ops::{Deref, DerefMut};
 use std::{
     fs::{File, create_dir},
     path::Path,
 };
+use tempfile::TempDir;
 
 // re-export for all modules to share
 use std::path::PathBuf;
+
+/// `etch` with its state and backups in a temporary directory that is deleted
+/// when this value drops.
+pub(crate) struct Etch {
+    cmd: Command,
+    _data: TempDir,
+}
+
+/// The only way a test may launch `etch`: without these overrides `apply`
+/// writes the operator's real etch data directory. A test that reads the state
+/// back sets the variable again with its own directory.
+pub(crate) fn etch() -> Etch {
+    let data = TempDir::new().unwrap();
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("etch"));
+    cmd.env("ETCH_STATE_DIR", data.path().join("state"))
+        .env("ETCH_STASH_DIR", data.path().join("backups"));
+    Etch { cmd, _data: data }
+}
+
+impl Deref for Etch {
+    type Target = Command;
+
+    fn deref(&self) -> &Command {
+        &self.cmd
+    }
+}
+
+impl DerefMut for Etch {
+    fn deref_mut(&mut self) -> &mut Command {
+        &mut self.cmd
+    }
+}
 
 pub(crate) struct Dir {
     cwd: PathBuf,
@@ -16,7 +50,7 @@ pub(crate) struct Dir {
 
 impl Dir {
     pub fn run(self, cli: &'static str) -> Assert {
-        let mut etch = Command::new(assert_cmd::cargo::cargo_bin!("etch"));
+        let mut etch = etch();
 
         etch.current_dir(self.cwd);
 

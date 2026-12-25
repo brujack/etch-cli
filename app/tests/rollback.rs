@@ -1,9 +1,11 @@
-use assert_cmd::Command;
 use std::fs;
 use tempfile::tempdir;
+use utils::Etch;
 
-fn etch(stash_dir: &std::path::Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("etch"));
+mod utils;
+
+fn etch(stash_dir: &std::path::Path) -> Etch {
+    let mut cmd = utils::etch();
     cmd.env("ETCH_STASH_DIR", stash_dir);
     cmd.env("ETCH_STATE_DIR", stash_dir); // avoid polluting real state
     cmd

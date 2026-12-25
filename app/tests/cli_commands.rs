@@ -1,8 +1,6 @@
-use assert_cmd::Command;
+use utils::etch;
 
-fn etch() -> Command {
-    Command::cargo_bin("etch").unwrap()
-}
+mod utils;
 
 #[test]
 fn version_prints_version_string() {
