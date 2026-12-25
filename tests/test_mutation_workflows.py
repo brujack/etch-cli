@@ -80,3 +80,9 @@ def test_monthly_results_are_read_where_cargo_mutants_writes_them():
     assert "path: mutants.out/" in MONTHLY
     assert "lib/mutants.out" not in MONTHLY
     assert "scripts/mutation_score.py" in MONTHLY
+
+
+def test_score_job_runs_after_a_failed_shard():
+    """Without a condition, `needs` skips the job and no shard is named."""
+    score_job = MONTHLY.split("\n  score:\n", 1)[1]
+    assert "\n    if: ${{ !cancelled() }}\n" in score_job

@@ -5,11 +5,11 @@ import pytest
 from scripts.mutation_score import main
 
 
-def write_shard(root, index, caught=0, missed=0, timeout=0, exit_code="2"):
+def write_shard(root, index, exit_code="2", **counts):
     shard = root / f"mutants-output-{index}"
     shard.mkdir()
-    for name, count in (("caught", caught), ("missed", missed), ("timeout", timeout)):
-        (shard / f"{name}.txt").write_text("a mutant\n" * count)
+    for name in ("caught", "missed", "timeout"):
+        (shard / f"{name}.txt").write_text("a mutant\n" * counts.get(name, 0))
     if exit_code is not None:
         (shard / "exit-code").write_text(f"{exit_code}\n")
     return shard

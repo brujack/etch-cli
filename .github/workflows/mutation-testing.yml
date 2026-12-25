@@ -69,6 +69,8 @@ jobs:
   score:
     name: Mutation score (etch-lib)
     needs: mutants
+    # Also after a failed or timed-out shard, so the report names it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
