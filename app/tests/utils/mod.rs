@@ -19,7 +19,7 @@ pub(crate) struct Etch {
 }
 
 /// The only way a test may launch `etch`: without these overrides `apply`
-/// writes the operator's real `~/.local/share/etch`. A test that reads the state
+/// writes the operator's real etch data directory. A test that reads the state
 /// back sets the variable again with its own directory.
 pub(crate) fn etch() -> Etch {
     let data = TempDir::new().unwrap();

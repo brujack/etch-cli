@@ -7,7 +7,7 @@ use utils::etch;
 
 mod utils;
 
-/// Every file named `state.yaml` or below a `backups` directory under `root`.
+/// Every `state.yaml` file and `etch/backups` directory under `root`.
 fn state_files(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let Ok(entries) = fs::read_dir(root) else {

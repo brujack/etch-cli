@@ -1,8 +1,9 @@
 """Integration tests launch `etch` only through `utils::etch()`.
 
 That launcher points ETCH_STATE_DIR and ETCH_STASH_DIR at a temporary
-directory. A test that builds its own command writes the operator's real
-`~/.local/share/etch` on every run.
+directory. An `apply` from any other command writes the operator's real etch
+data directory. This check matches launches by text: Cargo's binary macros and
+a literal `etch` program name. A path assembled at run time gets past it.
 """
 
 import re
@@ -13,8 +14,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 LAUNCHER = "app/tests/utils/mod.rs"
 
-# The ways a Cargo integration test can name the built binary.
-_LAUNCH = re.compile(r"cargo_bin|CARGO_BIN_EXE_etch|get_cargo_bin")
+_LAUNCH = re.compile(r'cargo_bin|CARGO_BIN_EXE_etch|Command::new\("(?:[^"]*/)?etch"')
 
 
 def violations(source: str, path: str) -> list[str]:
@@ -35,6 +35,8 @@ def violations(source: str, path: str) -> list[str]:
         'Command::new(assert_cmd::cargo::cargo_bin!("etch"))',
         'Command::new(env!("CARGO_BIN_EXE_etch"))',
         "cargo_bin_cmd!()",
+        'Command::new("etch")',
+        'std::process::Command::new("../target/debug/etch")',
     ],
 )
 def test_direct_launch_is_flagged(line: str) -> None:
@@ -46,6 +48,7 @@ def test_direct_launch_is_flagged(line: str) -> None:
 def test_launcher_file_and_plain_source_are_not_flagged() -> None:
     assert violations('Command::cargo_bin("etch")', LAUNCHER) == []
     assert violations("utils::etch().assert();", "app/tests/new.rs") == []
+    assert violations('Command::new("fetch")', "app/tests/new.rs") == []
     assert violations("", "app/tests/new.rs") == []
 
 
