@@ -35,10 +35,6 @@ ALLOWED = {
         "Semver Check",
     ): "job-level and kept out of auto-merge needs:; every new action adds an enum variant.",
     (
-        "workflows/mutation-testing.yml",
-        "Run mutants",
-    ): "the Score gate step (if: always()) scores the result.",
-    (
         "workflows/release.yml",
         "Check semver compatibility",
     ): "advisory on release, as in semver-check.",
@@ -244,10 +240,10 @@ def test_real_tree_has_no_unrecognised_spelling():
 
 def test_duplicate_site_with_allowed_key_is_rejected():
     sample = (
-        "- name: Run mutants\n  continue-on-error: true\n"
-        "- name: Run mutants\n  continue-on-error: true\n"
+        "- name: Check semver compatibility\n  continue-on-error: true\n"
+        "- name: Check semver compatibility\n  continue-on-error: true\n"
     )
-    key = ("workflows/mutation-testing.yml", "Run mutants")
+    key = ("workflows/release.yml", "Check semver compatibility")
     extra, _ = allow_list_problems(find_sites(key[0], sample))
     assert extra == {key: 1}
 

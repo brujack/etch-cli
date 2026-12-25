@@ -1,4 +1,4 @@
-.PHONY: all test test-hooks lint build build-linux install install-hooks mutants bench fuzz fuzz-manifest fuzz-path semver validate-plan docs-debt schema
+.PHONY: all test test-hooks lint build build-linux install install-hooks mutants mutants-diff bench fuzz fuzz-manifest fuzz-path semver validate-plan docs-debt schema
 
 # Derived from the tracked set (git ls-files), not a hand-maintained list --
 # an omitted file would leave a hand-list's coverage unchanged rather than
@@ -83,8 +83,40 @@ install-hooks:
 	cp scripts/commit-msg .git/hooks/commit-msg
 	chmod +x .git/hooks/commit-msg
 
+# A mutant can allocate or write without bound, and etch's tests run real commands, so both
+# targets run capped and away from the real HOME:
+#   memory 8 GiB, and no core dumps;
+#   file size 1 GiB: etch's debug test binaries are about 500 MB, so a lower cap can kill the linker;
+#   HOME and TMPDIR under target/. TMPDIR because /tmp can be RAM and cargo-mutants copies the
+#   source tree there; HOME because `etch apply` writes state below it.
+# This does not contain a mutant that calls sudo or names an absolute path.
+# Leftovers stay in target/mutants-tmp until `cargo clean`.
+MUTANTS_SETUP = t="$(CURDIR)/target/mutants-tmp"; mkdir -p "$$t/home" || exit 1; \
+	export RUSTUP_HOME="$${RUSTUP_HOME:-$$HOME/.rustup}" CARGO_HOME="$${CARGO_HOME:-$$HOME/.cargo}"; \
+	export HOME="$$t/home" TMPDIR="$$t"; unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_CACHE_HOME; \
+	ulimit -f 1048576 && ulimit -c 0 || { echo "error: cannot set the file-size caps" >&2; exit 1; }; \
+	if [ -n "$${MUTANTS_UNCAPPED:-}" ]; then echo "warning: MUTANTS_UNCAPPED is set, no memory cap" >&2; \
+	elif ! ulimit -v 8388608 2>/dev/null; then \
+	  echo "error: cannot cap memory here (macOS has no ulimit -v); MUTANTS_UNCAPPED=1 runs without it" >&2; exit 1; fi
+
+# The limit is derived from the unmutated run. A fixed --timeout also applies to that run, so once
+# the suite outgrows it cargo-mutants stops with exit 4 and tests nothing.
+MUTANTS_FLAGS = --timeout-multiplier 5 --minimum-test-timeout 30 --no-shuffle --caught --unviable
+
+# make reports every failure as 2, so cargo-mutants' own exit code is kept in a file.
+MUTANTS_TAIL = rc=$$?; mkdir -p mutants.out; echo "$$rc" > mutants.out/exit-code; exit "$$rc"
+
+# All of etch-lib, which takes hours. MUTANT_SHARD=k/n runs one part of it, k counting from 0.
 mutants:
-	cd lib && cargo mutants --timeout 120 --no-shuffle
+	@bash -c '$(MUTANTS_SETUP); \
+	cargo mutants --package etch-lib $(MUTANTS_FLAGS) $(if $(MUTANT_SHARD),--shard $(MUTANT_SHARD) --sharding round-robin); $(MUTANTS_TAIL)'
+
+# Only what a diff touches:
+#   git diff origin/main...HEAD > /tmp/pr.diff && make mutants-diff DIFF=/tmp/pr.diff
+mutants-diff:
+	@test -r "$(DIFF)" || { echo "usage: make mutants-diff DIFF=<diff file>" >&2; exit 2; }
+	@bash -c '$(MUTANTS_SETUP); \
+	cargo mutants --in-diff "$(DIFF)" $(MUTANTS_FLAGS) --jobs 2; $(MUTANTS_TAIL)'
 
 FUZZ_TIMEOUT ?= 60
 # Resolve nightly cargo via rustup to support both rustup-managed and Homebrew-installed rustup

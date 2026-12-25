@@ -89,6 +89,7 @@ make test-hooks    # shellcheck (plus tests/helpers/gitleaks-fake and git-fake) 
 make build         # cargo build --release → target/release/etch (macOS aarch64)
 make build-linux   # cargo zigbuild → target/x86_64-unknown-linux-gnu/release/etch
 make install       # build, then copy target/release/etch to ${XDG_BIN_HOME:-$HOME/.local/bin}/etch
+make mutants-diff DIFF=<file>  # mutation-test only what a diff touches; capped, away from the real HOME
 make docs-debt     # count undocumented public items (missing_docs is at allow, not warn)
 make schema        # regenerate jsonschemagen/schema.json (attached to each release as etch-schema.json)
 make install-hooks # install pre-commit and pre-push hooks (run once per checkout)
@@ -172,7 +173,7 @@ cargo test -p etch-cli                                              # integratio
 cargo tarpaulin --exclude-files 'jsonschemagen/*' --fail-under 81  # coverage (matches CI)
 ```
 
-Tests change the environment only through `crate::test_helpers::EnvGuard` (`set`, `remove`, `prepend_path`), bound to a named variable, inside `#[serial]` tests; `tests/test_env_guard_serial.py` fails otherwise. Raw `std::env::set_var` is `unsafe` under edition 2024 and denied.
+Tests change the environment only through `crate::test_helpers::EnvGuard` (`set`, `remove`, `prepend_path`), bound to a named variable, inside `#[serial]` tests; `tests/test_env_guard_serial.py` fails otherwise. Raw `std::env::set_var` is `unsafe` under edition 2024 and denied. `EnvGuard` exists only inside etch-lib, so a unit test in `app` cannot redirect etch's state and must not run an `apply` that records any: put that case in `app/tests`.
 
 **Benchmarks must name their Criterion target** — `cargo bench -p etch-lib --bench etch_lib`. A bare
 `cargo bench` also runs the lib's default libtest harness, which rejects `--output-format bencher` and aborts
@@ -197,7 +198,7 @@ Single workflow `.github/workflows/ci.yml`, triggers on `pull_request` to `main`
 | `semver-check` | `cargo semver-checks` vs `origin/main` baseline (advisory, `continue-on-error: true`, not in auto-merge needs)                                                                                         |
 | `auto-merge`   | Squash-merges the PR when all required jobs pass                                                                                                                                                       |
 
-`mutation-pr.yml` (required check, separate workflow) runs `cargo mutants --in-diff` with `--jobs 2` under a 30-minute cap. `.cargo/mutants.toml` excludes the macOS-only `lib/src/atoms/file/chflags.rs` and `lib/src/actions/file/flags.rs`, because the Linux runner cannot compile them; it also applies to the monthly `mutation-testing.yml`. cargo-mutants runs only the mutated crate's tests, so a guard test in another crate does not kill an etch-lib mutant.
+`mutation-pr.yml` (required check, separate workflow) runs `make mutants-diff` with a 30-minute job limit. By hand, use `make mutants-diff` or `make mutants`, never a bare `cargo mutants`: the targets cap memory and file size and move `HOME` and `TMPDIR` under `target/`, but do not contain a mutant that calls `sudo`. Never add a fixed `--timeout`: it also applies to the unmutated run, so a suite that outgrows it stops the check with exit 4. `.cargo/mutants.toml` excludes the macOS-only `lib/src/atoms/file/chflags.rs` and `lib/src/actions/file/flags.rs`, because the Linux runner cannot compile them; it also applies to the monthly `mutation-testing.yml`, which splits etch-lib over ten shards and scores them together with `scripts/mutation_score.py`. cargo-mutants runs only the mutated crate's tests, so a guard test in another crate does not kill an etch-lib mutant.
 
 The scheduled `.github/workflows/cargo-deny-scheduled.yml` (cron `0 6 * * 1`, weekly) runs `cargo deny check advisories` against the same `deny.toml`. It is not a PR job and is not in `needs:`.
 

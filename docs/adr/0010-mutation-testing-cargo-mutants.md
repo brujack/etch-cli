@@ -24,6 +24,16 @@ Add `mutation-testing.yml` workflow running `cargo mutants` against `etch-lib/` 
 
 Runs are non-blocking on PRs (monthly + manual only) — mutation testing runs are 20–60 minutes and not suitable for per-PR CI. The score gate is enforced within the workflow but the workflow itself is not required for auto-merge.
 
+### Amendment, 2026-12-25: sharded, capped, derived timeout
+
+The monthly run was cancelled at its 120-minute limit in every run from June to December 2026. The 2026-12-01 run had 1306 mutants at about 26 s each, over nine hours of work in one job. It would have failed even if it had finished: in a workspace cargo-mutants writes `mutants.out` at the repository root, and the score step looked in `lib/`.
+
+- The run is split into ten shards. A second job scores them together with `scripts/mutation_score.py`, and fails if a shard is missing or tested nothing.
+- `--timeout 120` is replaced by `--timeout-multiplier 5 --minimum-test-timeout 30`, here and in `mutation-pr.yml`. A fixed timeout also limits the unmutated run.
+- Both workflows run Makefile targets that cap memory (8 GiB) and file size (1 GiB) and redirect `HOME` and `TMPDIR`, so a run by hand has the same limits.
+
+The 60% gate has never been measured against a complete run. The first complete run will show whether it holds.
+
 ## Consequences
 
 - Monthly runs catch test quality regressions in etch-lib's core logic independent of the coverage percentage.
