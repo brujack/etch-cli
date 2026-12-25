@@ -1,7 +1,12 @@
 """Tests for scripts/mutation_score.py, the monthly mutation-testing gate."""
 
+import os
+import sys
+
 import pytest
 
+# Plain `pytest`, as make and CI run it, does not put the repo root on the path.
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from scripts.mutation_score import main
 
 
