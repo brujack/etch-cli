@@ -1,10 +1,8 @@
-use assert_cmd::Command;
 use std::fs;
 use tempfile::tempdir;
+use utils::etch;
 
-fn etch() -> Command {
-    Command::cargo_bin("etch").unwrap()
-}
+mod utils;
 
 fn filters() -> Vec<(&'static str, &'static str)> {
     vec![

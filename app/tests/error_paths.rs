@@ -1,9 +1,11 @@
-use assert_cmd::Command;
 use std::fs;
 use tempfile::tempdir;
+use utils::etch;
+
+mod utils;
 
 fn apply(dir: &std::path::Path) -> assert_cmd::assert::Assert {
-    Command::new(assert_cmd::cargo::cargo_bin!("etch"))
+    etch()
         .current_dir(dir)
         .args(["--no-color", "-d", ".", "apply"])
         .assert()

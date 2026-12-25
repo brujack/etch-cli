@@ -1,9 +1,11 @@
-use assert_cmd::Command;
 use std::fs;
 use tempfile::tempdir;
+use utils::Etch;
 
-fn etch() -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("etch"));
+mod utils;
+
+fn etch() -> Etch {
+    let mut cmd = utils::etch();
     cmd.arg("--no-color");
     cmd
 }

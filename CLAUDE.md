@@ -125,7 +125,7 @@ Template engine is [Tera](https://keats.github.io/tera/). Context variables: `us
 Manifest-authoring reference — the Homebrew/MAS workflow, machine-profile variables, `etch.yaml` keys and the state manifest — is in `etch-cli-manifest-authoring.md` (see Knowledge Directory). Two rules apply without reading it:
 
 - **`brew.bundle cleanup: true` is destructive.** It removes every package not listed in the Brewfile.
-- **Tests that run `etch apply` set `ETCH_STATE_DIR`** to a temporary directory. Without it, etch writes the operator's real `~/.local/share/etch/state.yaml`.
+- **Integration tests launch `etch` only through `utils::etch()`** (`app/tests/utils/mod.rs`), which points `ETCH_STATE_DIR` and `ETCH_STASH_DIR` at a temporary directory. Without both, `etch apply` writes the operator's real `~/.local/share/etch` (`state.yaml` and `backups/`). `tests/test_etch_launcher.py` fails on any other launch.
 
 ## Committing Work
 

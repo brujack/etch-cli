@@ -1,12 +1,10 @@
-use assert_cmd::Command;
 use predicates::prelude::PredicateBooleanExt;
 use predicates::str::contains;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
+use utils::etch;
 
-fn etch() -> Command {
-    Command::cargo_bin("etch").unwrap()
-}
+mod utils;
 
 /// Creates the directory structure for a file.link manifest test.
 /// Returns the canonicalized absolute path to the source file.
