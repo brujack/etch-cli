@@ -10,7 +10,7 @@ before anything uses it. Rules, per `run:` block containing a download:
   the download and that check mentions the path;
 * the command starts with CURL_RETRIES, so it outlasts an outage of about a
   minute. `--retry` alone gives up at once on a refused or dropped connection.
-  wget is refused: it has no equivalent of those flags here.
+  wget is refused, so that there is one set of flags to check.
 
 A workflow that calls pip sets `PIP_RETRIES` once, in its top-level `env:`.
 
@@ -183,7 +183,7 @@ def downloads_without_retries(text):
     return found
 
 
-PIP_RE = re.compile(r"(?<![\w.-])pip[\d.]*(?=\s|$)")
+PIP_RE = re.compile(r"(?<![\w.-])pip[\d.]*(?=[\s\"']|$)")
 TOP_ENV_RE = re.compile(r"^env:[^\S\n]*\n((?:[^\S\n]+\S.*\n|\s*\n)*)", re.MULTILINE)
 PIP_RETRIES_RE = re.compile(r'^  PIP_RETRIES: "8"\s*$', re.MULTILINE)
 
@@ -515,10 +515,12 @@ def test_pip_without_retries_is_flagged():
         'env:\n  PIP_RETRIES: "5"\n' + pip,
         "env:\n  A: b\n" + pip,
         "# " + RIGHT_ENV + pip,
+        'env:\n  A: b\nx:\n  PIP_RETRIES: "8"\n' + pip,
         'jobs:\n  a:\n    env:\n      PIP_RETRIES: "8"\n' + pip,
         RIGHT_ENV + pip + '    env:\n      PIP_RETRIES: "0"\n',
         script("python3 -m pip install x"),
         script("pip3 install x"),
         script(".venv/bin/pip install x"),
+        script('"$VENV/bin/pip" install x'),
     ):
         assert len(pip_without_retries(text)) == 1, text
