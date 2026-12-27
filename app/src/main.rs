@@ -94,34 +94,53 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The GitHub repository that publishes releases.
+const RELEASE_REPO: &str = "brujack/etch-cli";
+
 fn check_for_updates(no_color: bool) {
-    use colored::*;
+    use colored::control;
     use update_informer::{Check, registry};
 
     if no_color {
         control::set_override(false);
     }
 
-    let pkg_name = env!("CARGO_PKG_NAME");
-    let pkg_version = env!("CARGO_PKG_VERSION");
-    let informer = update_informer::new(registry::Crates, pkg_name, pkg_version);
+    let current = env!("CARGO_PKG_VERSION");
+    let informer = update_informer::new(registry::GitHub, RELEASE_REPO, current);
 
-    if let Some(new_version) = informer.check_version().ok().flatten() {
-        let msg = format!(
-            "A new version of {pkg_name} is available: v{pkg_version} -> {new_version}",
-            pkg_name = pkg_name.italic().cyan(),
-            new_version = new_version.to_string().green()
+    if let Some(latest) = informer.check_version().ok().flatten() {
+        println!("\n{}", update_notice(current, &latest.to_string()));
+    }
+}
+
+/// Text shown when a newer release exists. `latest` is the release tag, `v` included.
+///
+/// It links to the release and its verification steps, and gives no command to run.
+fn update_notice(current: &str, latest: &str) -> String {
+    use colored::*;
+
+    format!(
+        "A new version of {name} is available: v{current} -> {latest}\nRelease: {release}\nVerify the download: {verify}",
+        name = env!("CARGO_PKG_NAME").italic().cyan(),
+        latest = latest.green(),
+        release = format!("https://github.com/{RELEASE_REPO}/releases/tag/{latest}").blue(),
+        verify = format!("https://github.com/{RELEASE_REPO}#verifying-releases").blue(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_notice_links_to_the_release_and_gives_no_command() {
+        let notice = strip_ansi_escapes::strip_str(update_notice("0.14.0", "v0.15.0"));
+
+        assert_eq!(
+            notice,
+            "A new version of etch-cli is available: v0.14.0 -> v0.15.0\n\
+             Release: https://github.com/brujack/etch-cli/releases/tag/v0.15.0\n\
+             Verify the download: https://github.com/brujack/etch-cli#verifying-releases"
         );
-
-        let release_url =
-            format!("https://github.com/{pkg_name}/{pkg_name}/releases/tag/{new_version}").blue();
-        let changelog = format!("Changelog: {release_url}",);
-
-        let cmd = format!(
-            "Run to update: {cmd}",
-            cmd = "curl -fsSL https://get.etch-cli.dev | sh".green()
-        );
-
-        println!("\n{msg}\n{changelog}\n{cmd}");
     }
 }

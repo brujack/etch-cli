@@ -12,11 +12,9 @@ Declarative configuration management for personal workstations. Define your pack
 
 ## Installing
 
-```shell
-cargo install etch-cli
-```
+Download the Linux x86_64 binary from the [releases page](https://github.com/brujack/etch-cli/releases) and check it as described in [Verifying releases](#verifying-releases).
 
-Or build from source:
+Or build from source, which is the only way on macOS:
 
 ```shell
 git clone https://github.com/brujack/etch-cli.git
@@ -460,8 +458,6 @@ Verify the cosign signature:
 cosign verify-blob etch \
   --bundle etch.bundle \
   --certificate-identity \
-    "https://github.com/brujack/etch-cli/.github/workflows/release-sign.yml@refs/tags/TAG" \
+    "https://github.com/brujack/etch-cli/.github/workflows/release-sign.yml@refs/heads/main" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 ```
-
-Replace `TAG` with the release tag (e.g. `v0.10.4`).

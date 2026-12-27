@@ -1,26 +1,10 @@
 # Installation
 
-There are several ways to install etch-cli on a system: **cargo**, **provided binaries**, or **building from source**.
-
-## Cargo installation
-
-If your system has the Rust programming language tools such as cargo installed, cargo can be used to fetch the source and build a binary on your machine, placing it in location accessible by your path environment variable. First, ensure that the Rust programming language tool is installed by running the following:
-
-```shell
-cargo --version
-```
-
-You should see the version of cargo installed on your system printed out. If you get an error or nothing, please get the Rust tooling from the [Rust Website](https://www.rust-lang.org/tools/install) if you want to build from source.
-
-Once you have cargo and rustc on your system, you can fetch the sources and build with the following command:
-
-```shell
-cargo install etch-cli
-```
+There are two ways to install etch-cli on a system: **provided binaries** (Linux x86_64 only) or **building from source**.
 
 ## Precompiled binaries
 
-Pre-compiled binaries are included on our [GitHub repository](https://github.com/brujack/etch-cli) under our [releases](https://github.com/brujack/etch-cli/releases/).
+Pre-compiled binaries are included on our [GitHub repository](https://github.com/brujack/etch-cli) under our [releases](https://github.com/brujack/etch-cli/releases/). Check the file as described in [Verifying releases](https://github.com/brujack/etch-cli#verifying-releases) before you run it.
 
 ## Building from source
 
