@@ -7,10 +7,15 @@ before anything uses it. Rules, per `run:` block containing a download:
 * the command names a literal `https://` URL with no `/latest/` segment;
 * the download writes to a file (`-o`, `-O`, `-qO`), never into a pipe;
 * a later line runs `sha256sum -c` naming that same path, and no line between
-  the download and that check mentions the path.
+  the download and that check mentions the path;
+* the command starts with CURL_RETRIES, so it outlasts an outage of about a
+  minute. `--retry` alone gives up at once on a refused or dropped connection.
+  wget is refused: it has no equivalent of those flags here.
+
+A workflow that calls pip sets `PIP_RETRIES` once, in its top-level `env:`.
 
 The scanner is deliberately strict and fails closed on unusual shapes: write a
-download as `curl -fsSL -o <path> <https url>` then
+download as `curl -fsSL --retry 6 --retry-all-errors -o <path> <https url>` then
 `echo "<sha>  <path>" | sha256sum -c -`.
 
 Workflows are read as text (no PyYAML). To check against an older tree, call
@@ -162,6 +167,44 @@ def check_block(body):
         if path is not None:
             problems.extend(check_checksum(path, line, lines[idx + 1 :]))
     return downloads, problems
+
+
+CURL_RETRIES = "curl -fsSL --retry 6 --retry-all-errors "
+
+
+def downloads_without_retries(text):
+    """Return each command line with a wget, or a curl not starting CURL_RETRIES."""
+    found = []
+    for body in run_blocks(text):
+        for line in logical_lines(body):
+            fetches = [] if line.startswith("#") else FETCH_RE.findall(line)
+            if len(fetches) != line.count(CURL_RETRIES) and fetches:
+                found.append(line)
+    return found
+
+
+PIP_RE = re.compile(r"(?<![\w.-])pip[\d.]*(?=\s|$)")
+TOP_ENV_RE = re.compile(r"^env:[^\S\n]*\n((?:[^\S\n]+\S.*\n|\s*\n)*)", re.MULTILINE)
+PIP_RETRIES_RE = re.compile(r'^  PIP_RETRIES: "8"\s*$', re.MULTILINE)
+
+
+def pip_without_retries(text):
+    """Return the pip command lines of a workflow that does not retry them all.
+
+    PIP_RETRIES must appear once, as "8" in the top-level env, so that no job or
+    step can lower it. Pip's own default gives up after about 8 seconds.
+    """
+    code = re.sub(r"(?m)^\s*#.*$", "", text)
+    env = TOP_ENV_RE.search(code)
+    once = code.count("PIP_RETRIES") == 1
+    if once and env and PIP_RETRIES_RE.search(env.group(1)):
+        return []
+    return [
+        line
+        for body in run_blocks(text)
+        for line in logical_lines(body)
+        if not line.startswith("#") and PIP_RE.search(line)
+    ]
 
 
 def unclassified_fetches(text):
@@ -403,3 +446,79 @@ def test_empty_inputs_yield_no_downloads():
 def test_empty_workflow_dir_yields_no_downloads(tmp_path):
     (tmp_path / "workflows").mkdir()
     assert scan_workflows(str(tmp_path / "workflows")) == (0, [])
+
+
+def offenders(find):
+    """Return `file: finding` for each finding of `find` in the real workflows."""
+    found = []
+    for path in workflow_files():
+        with open(path, encoding="utf-8") as fh:
+            found += [f"{path}: {x}" for x in find(fh.read())]
+    return found
+
+
+def test_every_workflow_download_retries():
+    assert offenders(downloads_without_retries) == []
+
+
+def script(*lines):
+    return "steps:\n  - run: |\n" + "".join(f"      {x}\n" for x in lines)
+
+
+def test_download_with_retries_passes():
+    for lines in (
+        [CURL_RETRIES + "-o /tmp/x https://e.com/x"],
+        [CURL_RETRIES + "\\", "  -o /tmp/x https://e.com/x"],
+        ["# curl https://e.com/x"],
+        ["make test"],
+        [],
+    ):
+        assert downloads_without_retries(script(*lines)) == [], lines
+
+
+def test_download_without_retries_is_flagged():
+    for lines in (
+        ["curl -fsSL -o /tmp/x https://e.com/x"],
+        ["curl -fsSL \\", "  -o /tmp/x https://e.com/x"],
+        ["curl -fsSL --retry 6 -o /tmp/x https://e.com/x"],
+        ["curl -fsSL --retry-all-errors -o /tmp/x https://e.com/x"],
+        [CURL_RETRIES + "-o /tmp/x https://e.com/x && curl https://e.com/y"],
+        ["wget -O /tmp/x https://e.com/x"],
+    ):
+        assert len(downloads_without_retries(script(*lines))) == 1, lines
+
+
+def test_every_workflow_that_uses_pip_sets_its_retries():
+    assert offenders(pip_without_retries) == []
+
+
+RIGHT_ENV = 'env:\n  A: "b"\n  PIP_RETRIES: "8"\n\n'
+
+
+def test_pip_with_retries_or_no_pip_passes():
+    pip = script("pip install -r r.txt")
+    for text in (
+        RIGHT_ENV + pip,
+        "# PIP_RETRIES is explained here\n" + RIGHT_ENV + pip,
+        script("make test"),
+        script("# pip install x"),
+        script("pip-audit --strict", "ls requirements.pip"),
+        "",
+    ):
+        assert pip_without_retries(text) == [], text
+
+
+def test_pip_without_retries_is_flagged():
+    pip = script("pip install -r r.txt")
+    for text in (
+        pip,
+        'env:\n  PIP_RETRIES: "5"\n' + pip,
+        "env:\n  A: b\n" + pip,
+        "# " + RIGHT_ENV + pip,
+        'jobs:\n  a:\n    env:\n      PIP_RETRIES: "8"\n' + pip,
+        RIGHT_ENV + pip + '    env:\n      PIP_RETRIES: "0"\n',
+        script("python3 -m pip install x"),
+        script("pip3 install x"),
+        script(".venv/bin/pip install x"),
+    ):
+        assert len(pip_without_retries(text)) == 1, text
