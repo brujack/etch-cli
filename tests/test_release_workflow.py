@@ -419,8 +419,8 @@ def test_release_notes_mark_breaking_changes():
 
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
-# The release job checks out with full history, and it uses no build cache:
-# a pull request's job can write that cache.
+# The release job checks out with full history, and it builds the binary without
+# reusing earlier build output.
 NOT_SHARED = ("actions/checkout@", "Swatinem/rust-cache@")
 
 
