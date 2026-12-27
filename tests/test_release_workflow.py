@@ -22,6 +22,7 @@ import subprocess
 import textwrap
 
 import pytest
+import tomllib
 
 WORKFLOW = ".github/workflows/release.yml"
 CLIFF_ACTION = "orhun/git-cliff-action@"
@@ -408,3 +409,10 @@ def test_notes_check_on_no_steps():
 
 def test_static_rules_on_empty_workflow(tmp_path):
     assert "no validate step" in static_problems(_workflow_with(tmp_path, ""))
+
+
+def test_release_notes_mark_breaking_changes():
+    with open("cliff.toml", "rb") as config:
+        body = tomllib.load(config)["changelog"]["body"]
+    assert "{% if commit.breaking %}**Breaking:** {% endif %}" in body
+    assert "{{ commit.breaking_description }}" in body
