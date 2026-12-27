@@ -22,7 +22,7 @@ test: lint test-hooks
 # is set so CI cannot skip silently.
 test-hooks:
 	@missing=""; \
-	command -v shellcheck >/dev/null 2>&1 || missing="shellcheck (install: sudo apt-get install shellcheck; CI pins shellcheck 0.11.0; apt may differ)"; \
+	command -v shellcheck >/dev/null 2>&1 || missing="shellcheck (install: sudo apt-get install shellcheck; CI pins shellcheck 0.12.0; apt may differ)"; \
 	command -v bats >/dev/null 2>&1 || missing="$${missing:+$$missing; }bats (install: sudo apt-get install bats)"; \
 	if [ -n "$$missing" ]; then \
 		printf 'test-hooks: %s not found, skipping\n' "$$missing" >&2; \
