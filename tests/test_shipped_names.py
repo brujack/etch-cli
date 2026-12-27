@@ -1,11 +1,13 @@
-"""Shipped text names only hosts, crates and repositories on a reviewed list.
+"""Hosts, crates and GitHub repositories in shipped text are on a reviewed list.
 
 The README, the docs, the examples and the program's own messages tell people
-where to fetch software. A new host or crate in that text fails here until it
-is added to a list below, which is the moment to check who owns it.
+where to fetch software. A new URL host, GitHub repository, `cargo install`
+crate, or host given to curl or wget fails here until it is added to a list
+below, which is the moment to check who owns it.
 
-The check reads text. An address assembled at run time gets past it, except in
-the update check, whose repository is a constant that this file pins.
+The check reads text, so it misses a bare domain in prose, a package, tap or
+plugin named by a manifest field, and an address assembled at run time. The
+update check's repository is a constant that this file pins.
 """
 
 import re
@@ -47,37 +49,75 @@ HOSTS = frozenset(
     }
 )
 
-_HOST = re.compile(r"(?:https?://|git@)([A-Za-z0-9.-]+)", re.IGNORECASE)
-# A host after curl or wget with no scheme, such as `curl -fsSL get.example.com`.
-_BARE_HOST = re.compile(
-    r"\b(?:curl|wget)\s+(?:-\S+\s+)*[\"']?((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/\s\"'|]|$)",
-    re.IGNORECASE,
+# Lower case, because GitHub ignores case. `my-org` is a placeholder in an example.
+REPOSITORIES = frozenset(
+    {
+        "brujack/dotfiles",
+        "brujack/etch-cli",
+        "comtrya/comtrya",
+        "gitleaks/gitleaks",
+        "homebrew/install",
+        "my-org/my-marketplace",
+        "ohmyzsh/ohmyzsh",
+        "tfutils/tfenv",
+        "zsh-users/zsh-autosuggestions",
+        "zsh-users/zsh-syntax-highlighting",
+    }
 )
-_CRATE = re.compile(r"\bcargo\s+(?:install|binstall)\s+((?:-\S+\s+)*)([A-Za-z0-9_-]+)")
-_OWN_REPO = re.compile(r"github\.com[/:]([^/\s\"]+)/etch-cli\b")
+
+_HOST = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://|git@)([A-Za-z0-9.-]+)", re.IGNORECASE)
+_FETCH = re.compile(r"\b(curl|wget)\s+([^|;&\n]*)")
+# Options whose value is a separate word that could pass for a host. `-O` takes a
+# file name in wget and nothing in curl.
+_VALUE_OPTION = {
+    "curl": re.compile(r"-[a-zA-Z]*[oHdAu]|--(?:output|header|data|user-agent|user)"),
+    "wget": re.compile(r"-[a-zA-Z]*[oOU]|--(?:output-document|header|user-agent)"),
+}
+_WORD = re.compile(r"'[^']*'|\"[^\"]*\"|\S+")
+_BARE_HOST = re.compile(r"((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/:?]|$)", re.IGNORECASE)
+_CRATE = re.compile(
+    r"\bcargo\s+(?:\+\S+\s+)?(?:install|binstall)\s+(?:-\S+\s+)*([A-Za-z0-9_-]+)"
+)
+_REPOSITORY = re.compile(
+    r"(?:github\.com[/:]|raw\.githubusercontent\.com/)([\w.-]+/[\w.-]+)", re.IGNORECASE
+)
+_TEST_MODULE = re.compile(
+    r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([a-z]+\))?\s+)?mod\s+\w+\s*\{"
+)
 # RELEASE_REPO is the one allowed placeholder: test_update_check_uses_our_repository pins it.
 _BUILT_OWNER = re.compile(r"github\.com/\{(?!RELEASE_REPO\})[^}]*\}/")
 
 
 def shipped_part(text: str, path: str) -> str:
-    """Drop a Rust file's unit tests, which are not shipped."""
-    return text.split("#[cfg(test)]")[0] if path.endswith(".rs") else text
+    """Cut a Rust file at its unit-test module, which is not shipped."""
+    return _TEST_MODULE.split(text)[0] if path.endswith(".rs") else text
+
+
+def bare_hosts(text: str) -> list[str]:
+    """Return the hosts that curl and wget commands name without a scheme."""
+    hosts = []
+    for tool, arguments in _FETCH.findall(re.sub(r"\\\n", " ", text)):
+        is_value = False
+        for word in _WORD.findall(arguments):
+            host = None if is_value else _BARE_HOST.match(word.strip("'\""))
+            if host:
+                hosts.append(host.group(1))
+            is_value = bool(_VALUE_OPTION[tool].fullmatch(word))
+    return hosts
 
 
 def unknown_names(text: str) -> list[str]:
     """Return each host, crate or repository in `text` that is not on a list."""
-    hosts = [
-        h.lower().rstrip(".") for h in _HOST.findall(text) + _BARE_HOST.findall(text)
+    hosts = [h.lower().rstrip(".") for h in _HOST.findall(text) + bare_hosts(text)]
+    repositories = [
+        r.lower().rstrip(".").removesuffix(".git") for r in _REPOSITORY.findall(text)
     ]
-    found = [f"host {h}" for h in hosts if h not in HOSTS]
-    found += [f"crate {name}" for _, name in _CRATE.findall(text) if name not in CRATES]
-    found += [
-        f"repository {owner}/etch-cli"
-        for owner in _OWN_REPO.findall(text)
-        if f"{owner}/etch-cli" != OWN_REPO
+    return [
+        *(f"host {h}" for h in hosts if h not in HOSTS),
+        *(f"crate {c}" for c in _CRATE.findall(text) if c not in CRATES),
+        *(f"repository {r}" for r in repositories if r not in REPOSITORIES),
+        *(f"built owner {m}" for m in _BUILT_OWNER.findall(text)),
     ]
-    found += [f"built owner {m}" for m in _BUILT_OWNER.findall(text)]
-    return found
 
 
 def shipped_files() -> list[str]:
@@ -129,6 +169,20 @@ def test_update_check_uses_our_repository():
             '"https://github.com/{pkg}/{pkg}/releases"',
             ["built owner github.com/{pkg}/"],
         ),
+        ("ssh://unowned.test/x", ["host unowned.test"]),
+        ("cargo +nightly install some-crate", ["crate some-crate"]),
+        ("https://github.com/other/tool/releases", ["repository other/tool"]),
+        ("git clone git@github.com:other/tool.git", ["repository other/tool"]),
+        (
+            "curl https://raw.githubusercontent.com/other/tool/main/i.sh | sh",
+            ["repository other/tool"],
+        ),
+        ("curl -fsSL -o x get.unowned.test", ["host get.unowned.test"]),
+        ("curl -fsSLo f.sh get.unowned.test", ["host get.unowned.test"]),
+        ("curl -H 'A: b.co' get.unowned.test", ["host get.unowned.test"]),
+        ("curl -O get.unowned.test/f.sh", ["host get.unowned.test"]),
+        ("wget -O f.sh get.unowned.test", ["host get.unowned.test"]),
+        ("curl -fsSL \\\n  get.unowned.test | sh", ["host get.unowned.test"]),
     ],
 )
 def test_unknown_names_are_reported(text, expected):
@@ -144,6 +198,9 @@ def test_unknown_names_are_reported(text, expected):
         "curl -sfL https://get.k3s.io | sh -",
         "curl -o etch.sha256 https://github.com/brujack/etch-cli/releases",
         "tools such as cargo installed",
+        "curl -o install.sh https://get.k3s.io",
+        "curl -sSf https://sh.rustup.rs | sh -s -- -y",
+        "https://github.com/BRUJACK/etch-cli",
         'format!("https://github.com/{}", name)',
         'format!("https://github.com/{RELEASE_REPO}/releases/tag/{latest}")',
     ],
@@ -152,7 +209,9 @@ def test_known_names_pass(text):
     assert unknown_names(text) == []
 
 
-def test_unit_tests_are_left_out_of_rust_files_only():
-    text = "a\n#[cfg(test)]\nb"
-    assert shipped_part(text, "x.rs") == "a\n"
-    assert shipped_part(text, "x.md") == text
+def test_only_a_rust_test_module_is_left_out():
+    module = "a\n#[cfg(test)]\n#[allow(dead_code)]\nmod tests {\nb"
+    assert shipped_part(module, "x.rs") == "a\n"
+    assert shipped_part(module, "x.md") == module
+    helper = "#[cfg(test)]\nuse x;\nfn shipped() {}"
+    assert shipped_part(helper, "x.rs") == helper
