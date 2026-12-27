@@ -19,6 +19,8 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # pip gives up after about 8 seconds by default; 8 retries last about a minute.
+  PIP_RETRIES: "8"
 
 permissions: {}
 
@@ -56,7 +58,7 @@ jobs:
           SC_VER: "0.11.0"
           SC_SHA256: "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
         run: |
-          curl -fsSL -o /tmp/sc.tar.xz \
+          curl -fsSL --retry 6 --retry-all-errors -o /tmp/sc.tar.xz \
             "https://github.com/koalaman/shellcheck/releases/download/v${SC_VER}/shellcheck-v${SC_VER}.linux.x86_64.tar.xz"
           echo "${SC_SHA256}  /tmp/sc.tar.xz" | sha256sum -c -
           tar -xJf /tmp/sc.tar.xz -C /tmp
@@ -195,7 +197,7 @@ jobs:
           GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
         run: |
           set -e
-          curl -fsSL -o /tmp/gitleaks.tar.gz \
+          curl -fsSL --retry 6 --retry-all-errors -o /tmp/gitleaks.tar.gz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
@@ -216,7 +218,7 @@ jobs:
           SNYK_VER: "v1.1308.0"
           SNYK_SHA256: "a916d3ec9e6c27d56cf67664459885512758a1ae94418ba430fcb92e86c32ae1"
         run: |
-          curl -fsSL -o /tmp/snyk \
+          curl -fsSL --retry 6 --retry-all-errors -o /tmp/snyk \
             "https://static.snyk.io/cli/${SNYK_VER}/snyk-linux"
           echo "${SNYK_SHA256}  /tmp/snyk" | sha256sum -c -
           sudo install -m755 /tmp/snyk /usr/local/bin/snyk
@@ -248,7 +250,7 @@ jobs:
           MDBOOK_VER: "0.5.3"
           MDBOOK_SHA256: "e2fd508a4fac06cbaa9f88b97d27bdc3b55a08946304ca845879fe26a3699e11"
         run: |
-          curl -fsSL -o /tmp/mdbook.tar.gz \
+          curl -fsSL --retry 6 --retry-all-errors -o /tmp/mdbook.tar.gz \
             "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VER}/mdbook-v${MDBOOK_VER}-x86_64-unknown-linux-gnu.tar.gz"
           echo "${MDBOOK_SHA256}  /tmp/mdbook.tar.gz" | sha256sum -c -
           sudo tar -xzf /tmp/mdbook.tar.gz -C /usr/local/bin
