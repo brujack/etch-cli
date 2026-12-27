@@ -4,7 +4,7 @@ body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ## {{ group }}
 {% for commit in commits %}
-- {{ commit.message }}
+- {% if commit.breaking %}**Breaking:** {% endif %}{{ commit.message }}{% if commit.breaking_description and commit.breaking_description != commit.message %}: {{ commit.breaking_description }}{% endif %}
 {% endfor %}
 
 {% endfor %}

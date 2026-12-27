@@ -22,6 +22,7 @@ import subprocess
 import textwrap
 
 import pytest
+import tomllib
 
 WORKFLOW = ".github/workflows/release.yml"
 CLIFF_ACTION = "orhun/git-cliff-action@"
@@ -408,3 +409,69 @@ def test_notes_check_on_no_steps():
 
 def test_static_rules_on_empty_workflow(tmp_path):
     assert "no validate step" in static_problems(_workflow_with(tmp_path, ""))
+
+
+def test_release_notes_mark_breaking_changes():
+    with open("cliff.toml", "rb") as config:
+        body = tomllib.load(config)["changelog"]["body"]
+    assert "{% if commit.breaking %}**Breaking:** {% endif %}" in body
+    assert "{{ commit.breaking_description }}" in body
+
+
+CI_WORKFLOW = ".github/workflows/ci.yml"
+# The release job checks out with full history, and it builds the binary without
+# reusing earlier build output.
+NOT_SHARED = ("actions/checkout@", "Swatinem/rust-cache@")
+
+
+def setup_steps(text, job, first_test_step):
+    """Return a job's steps before `first_test_step`, without comments or blanks."""
+    body = re.split(r"(?m)^  (?=\S)", text.split(f"\n  {job}:\n")[1])[0]
+    steps = []
+    for part in re.split(r"(?m)^      - ", body)[1:]:
+        if part.startswith(f"name: {first_test_step}\n"):
+            return steps
+        lines = [ln.rstrip() for ln in part.splitlines()]
+        steps.append(
+            "\n".join(ln for ln in lines if ln and not ln.lstrip().startswith("#"))
+        )
+    raise AssertionError(f"no {first_test_step!r} step in the {job} job")
+
+
+def missing_setup(ci, release):
+    """Return CI's test setup steps that the release job lacks before its tests."""
+    present = setup_steps(release, "release", "Run tests")
+    return [
+        step
+        for step in setup_steps(ci, "test", "Run hook tests")
+        if step not in present and not any(name in step for name in NOT_SHARED)
+    ]
+
+
+def test_release_job_has_the_setup_that_ci_tests_with():
+    with (
+        open(CI_WORKFLOW, encoding="utf-8") as ci,
+        open(WORKFLOW, encoding="utf-8") as release,
+    ):
+        ci_text, release_text = ci.read(), release.read()
+    assert len(setup_steps(ci_text, "test", "Run hook tests")) > len(NOT_SHARED)
+    assert missing_setup(ci_text, release_text) == []
+
+
+def test_missing_setup_reports_an_absent_late_or_different_step():
+    ci = (
+        "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@a\n"
+        "      # why\n      - name: Bats\n        # why\n        run: install bats\n\n"
+        "      - name: Run hook tests\n        run: x\n  other:\n    steps:\n"
+    )
+    bats = "      - name: Bats\n        run: install bats\n"
+    tests = "      - name: Run tests\n        run: make test\n"
+    head, tail = "jobs:\n  release:\n    steps:\n", "  sign:\n    needs: x\n"
+    expected = ["name: Bats\n        run: install bats"]
+    assert missing_setup(ci, head + bats + tests + tail) == []
+    assert missing_setup(ci, head + tests + tail) == expected
+    assert missing_setup(ci, head + tests + bats + tail) == expected
+    changed = bats.replace("install", "remove")
+    assert missing_setup(ci, head + changed + tests + tail) == expected
+    with pytest.raises(AssertionError, match="Run tests"):
+        missing_setup(ci, head + bats + tail)
