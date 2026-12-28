@@ -101,8 +101,22 @@ jobs:
             echo "No previous tag found — skipping semver check"
           fi
 
+      - name: Install cargo-auditable
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
+        with:
+          tool: cargo-auditable@0.7.8
+          fallback: none
+
+      # cargo-auditable stores the list of linked crates in the binary. syft reads
+      # it there, and the monthly SBOM scan has nothing to check without it.
       - name: Build release binary
-        run: cargo build --release
+        run: cargo auditable build --release --locked
+
+      - name: Require the dependency list in the binary
+        id: dependency_list
+        run: |
+          sections=$(readelf -SW target/release/etch) || sections=""
+          [[ "${sections}" == *" .dep-v0 "* ]] || { printf 'error: %s\n' 'no dependency list (.dep-v0) in the release binary' >&2; exit 1; }
 
       - name: Release notes range
         id: range

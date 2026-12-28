@@ -60,16 +60,19 @@ jobs:
           LATEST_TAG: ${{ steps.latest.outputs.tag }}
           BINARY_NAME: ${{ inputs.binary_name }}
         run: |
-          if gh release download "${LATEST_TAG}" \
-              --pattern "${BINARY_NAME}.sbom.spdx.json" 2>/dev/null; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No SBOM asset found for ${LATEST_TAG} (or download failed) — skipping scan for this binary"
-            echo "present=false" >> "$GITHUB_OUTPUT"
+          SBOM="${BINARY_NAME}.sbom.spdx.json"
+          if ! gh release download "${LATEST_TAG}" --pattern "${SBOM}"; then
+            echo "::error::cannot download ${SBOM} from ${LATEST_TAG}"
+            exit 1
+          fi
+          # A list that names only the program gives a clean scan whatever it contains.
+          if ! jq -es 'length == 1 and (.[0].packages | length > 1)' "${SBOM}" > /dev/null; then
+            echo "::error::${SBOM} of ${LATEST_TAG} lists no dependencies, so a scan proves nothing"
+            exit 1
           fi
 
       - name: Scan SBOM
-        if: steps.latest.outputs.found == 'true' && steps.sbom.outputs.present == 'true'
+        if: steps.latest.outputs.found == 'true'
         id: scan
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
         with:
@@ -78,7 +81,7 @@ jobs:
           fail-build: false
 
       - name: Filter Critical/High and file issues
-        if: steps.latest.outputs.found == 'true' && steps.sbom.outputs.present == 'true'
+        if: steps.latest.outputs.found == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BINARY_NAME: ${{ inputs.binary_name }}
