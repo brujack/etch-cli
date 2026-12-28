@@ -443,7 +443,7 @@ Release binaries are signed with [cosign](https://docs.sigstore.dev/cosign/overv
 - `etch` — compiled binary
 - `etch.sha256` — SHA256 checksum
 - `etch.bundle` — cosign bundle (signature + certificate)
-- `etch.sbom.spdx.json` — SPDX bill of materials, with the Rust dependencies from the release after v0.15.0
+- `etch.sbom.spdx.json` — SPDX bill of materials, with the Rust dependencies since v0.15.1
 - `etch-schema.json` — JSON Schema for manifests, for editor autocomplete and validation (not signed)
 
 Verify the checksum:
