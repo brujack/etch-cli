@@ -475,3 +475,77 @@ def test_missing_setup_reports_an_absent_late_or_different_step():
     assert missing_setup(ci, head + changed + tests + tail) == expected
     with pytest.raises(AssertionError, match="Run tests"):
         missing_setup(ci, head + bats + tail)
+
+
+MONITOR = ".github/workflows/release-sbom-monitor.yml"
+
+
+def _run_step(path, step_id, cwd, fakes, **env):
+    """Run a workflow step's script in `cwd` with `fakes` (name -> script) on PATH."""
+    bin_dir = cwd / "bin"
+    bin_dir.mkdir()
+    for name, body in fakes.items():
+        tool = bin_dir / name
+        tool.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        tool.chmod(0o755)
+    return subprocess.run(
+        ["bash", "-e", "-c", extract_step_run(path, step_id)],
+        cwd=cwd,
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_release_binary_is_built_with_its_dependency_list():
+    with open(WORKFLOW, encoding="utf-8") as fh:
+        steps = release_job_steps(fh.read())
+    build = next(i for i, s in enumerate(steps) if "build --release" in s)
+    check = next(i for i, s in enumerate(steps) if "id: dependency_list" in s)
+    tag = next(i for i, s in enumerate(steps) if "name: Create and push tag" in s)
+    assert "run: cargo auditable build --release --locked\n" in steps[build]
+    assert build < check < tag
+
+
+@pytest.mark.parametrize(
+    ("readelf", "passes"),
+    [
+        ("echo '  [32] .dep-v0  PROGBITS'", True),
+        ("echo '  [14] .text  PROGBITS'", False),
+        ("exit 1", False),
+    ],
+)
+def test_release_stops_without_a_dependency_list(tmp_path, readelf, passes):
+    done = _run_step(WORKFLOW, "dependency_list", tmp_path, {"readelf": readelf})
+    assert (done.returncode == 0) is passes
+    assert ("no dependency list" in done.stderr) is not passes
+
+
+@pytest.mark.parametrize(
+    ("sbom", "passes"),
+    [
+        ('{"packages": [{"name": "etch"}, {"name": "serde"}]}', True),
+        ('{"packages": [{"name": "etch"}]}', False),
+        ('{"packages": []}', False),
+        ("{}", False),
+        ("not json", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_monitor_fails_on_a_component_list_it_cannot_use(tmp_path, sbom, passes):
+    save = "exit 1"
+    if sbom is not None:
+        (tmp_path / "published").write_text(sbom, encoding="utf-8")
+        save = "cp published etch.sbom.spdx.json"
+    done = _run_step(
+        MONITOR,
+        "sbom",
+        tmp_path,
+        {"gh": save},
+        LATEST_TAG="v1.0.0",
+        BINARY_NAME="etch",
+    )
+    assert (done.returncode == 0) is passes
+    assert ("::error::" in done.stdout) is not passes
