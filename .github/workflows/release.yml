@@ -54,9 +54,9 @@ jobs:
           components: clippy
 
       - name: Install cargo-machete, cargo-nextest and cargo-deny
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c  # v2.91.2
         with:
-          tool: cargo-machete@0.10.1,cargo-nextest@0.9.152,cargo-deny@0.22.3
+          tool: cargo-machete@0.10.1,cargo-nextest@0.9.154,cargo-deny@0.22.3
           fallback: none
 
       - name: Set up Python
@@ -86,7 +86,7 @@ jobs:
         run: make test
 
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c  # v2.91.2
         with:
           tool: cargo-semver-checks@0.52.0
           fallback: none
@@ -102,7 +102,7 @@ jobs:
           fi
 
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c  # v2.91.2
         with:
           tool: cargo-auditable@0.7.8
           fallback: none
