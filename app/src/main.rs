@@ -108,8 +108,10 @@ fn check_for_updates(no_color: bool) {
     let current = env!("CARGO_PKG_VERSION");
     let informer = update_informer::new(registry::GitHub, RELEASE_REPO, current);
 
+    // stderr, so the notice never lands in redirected or parsed stdout:
+    // `gen-completions` scripts and `--json` output.
     if let Some(latest) = informer.check_version().ok().flatten() {
-        println!("\n{}", update_notice(current, &latest.to_string()));
+        eprintln!("\n{}", update_notice(current, &latest.to_string()));
     }
 }
 
