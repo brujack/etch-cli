@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796091922685,
+  "lastUpdate": 1798796028091,
   "repoUrl": "https://github.com/brujack/etch-cli",
   "entries": {
     "Benchmark": [
@@ -183,6 +183,52 @@ window.BENCHMARK_DATA = {
             "name": "file_link_resolve/nested_path",
             "value": 5846,
             "range": "± 117",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "renovate[bot]",
+            "username": "renovate[bot]",
+            "email": "29139614+renovate[bot]@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "a78570091ef7d8373d7d2be8c350f7e9ec415f66",
+          "message": "chore(deps): update rust crate zip to v9.10.0 (#230)\n\nCo-authored-by: renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>",
+          "timestamp": "2027-01-01T07:50:13Z",
+          "url": "https://github.com/brujack/etch-cli/commit/a78570091ef7d8373d7d2be8c350f7e9ec415f66"
+        },
+        "date": 1798796027297,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "manifest_yaml",
+            "value": 8423,
+            "range": "± 182",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "manifest_toml",
+            "value": 603,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "file_link_resolve/single_dotfile",
+            "value": 2645,
+            "range": "± 50",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "file_link_resolve/nested_path",
+            "value": 4185,
+            "range": "± 23",
             "unit": "ns/iter"
           }
         ]
